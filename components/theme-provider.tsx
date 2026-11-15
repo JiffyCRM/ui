@@ -32,6 +32,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       const stored = window.localStorage.getItem(STORAGE_KEY);
       if (stored === "light" || stored === "dark" || stored === "system") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate the persisted theme after mount
         setThemeState(stored);
       }
     } catch {

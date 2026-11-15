@@ -1,21 +1,37 @@
+import { Suspense } from "react";
+import { Building2, Globe, Lock, ShieldCheck } from "lucide-react";
+
+import { signInWithGoogle, signInWithMicrosoft } from "@/app/actions/auth";
+import { LoginError } from "@/app/login/auth-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { ArrowRight, Building2, Globe, KeyRound, Lock, ShieldCheck } from "lucide-react";
 
 export const metadata = {
   title: "Sign in | JiffyCRM",
 };
 
-const ssoProviders = [
-  { name: "Microsoft Entra ID", icon: Building2 },
-  { name: "Google Workspace", icon: Globe },
-  { name: "Okta", icon: KeyRound },
-  { name: "SAML SSO", icon: Lock },
+const providers = [
+  {
+    name: "Microsoft Entra ID",
+    description: "Work or school account",
+    icon: Building2,
+    action: signInWithMicrosoft,
+  },
+  {
+    name: "Google",
+    description: "Google Workspace or Google account",
+    icon: Globe,
+    action: signInWithGoogle,
+  },
 ];
 
 export default function LoginPage() {
@@ -33,25 +49,28 @@ export default function LoginPage() {
               Single sign-on for your organization
             </h1>
             <p className="text-muted-foreground">
-              Connect JiffyCRM to your identity provider with SAML 2.0 or OIDC. Centralize access,
-              provisioning, and security policies across your team.
+              Sign in with your organization&apos;s identity provider. JiffyCRM
+              stores only an internal user ID and never keeps your email or
+              provider credentials in your session.
             </p>
             <ul className="space-y-3 text-sm text-muted-foreground">
               <li className="flex items-center gap-2">
                 <ShieldCheck className="size-4" />
-                SAML 2.0 and OIDC support
+                Microsoft Entra ID for work accounts
               </li>
               <li className="flex items-center gap-2">
                 <ShieldCheck className="size-4" />
-                SCIM user provisioning
+                Google Workspace and Google accounts
               </li>
               <li className="flex items-center gap-2">
                 <ShieldCheck className="size-4" />
-                Enforced multi-factor authentication
+                Provider-verified identity with no stored password
               </li>
             </ul>
           </div>
-          <p className="text-sm text-muted-foreground">Trusted by enterprise teams.</p>
+          <p className="text-sm text-muted-foreground">
+            Secure access for modern teams.
+          </p>
         </section>
 
         <section className="flex items-center justify-center px-4 py-12">
@@ -63,35 +82,39 @@ export default function LoginPage() {
                   <span className="font-semibold">JiffyCRM</span>
                 </div>
                 <CardTitle>Sign in to JiffyCRM</CardTitle>
-                <CardDescription>Choose your organization&apos;s identity provider.</CardDescription>
+                <CardDescription>
+                  Choose your organization&apos;s identity provider.
+                </CardDescription>
               </div>
               <ThemeToggle />
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              {ssoProviders.map((provider) => {
+              <Suspense fallback={null}>
+                <LoginError />
+              </Suspense>
+
+              {providers.map((provider) => {
                 const Icon = provider.icon;
                 return (
-                  <Button key={provider.name} variant="outline" className="w-full justify-start gap-3">
-                    <Icon className="size-4" />
-                    Continue with {provider.name}
-                  </Button>
+                  <form key={provider.name} action={provider.action}>
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      className="h-auto w-full items-start justify-start gap-3 py-3"
+                    >
+                      <Icon className="mt-0.5 size-4" />
+                      <span className="flex flex-col items-start gap-0.5">
+                        <span className="font-medium">
+                          Continue with {provider.name}
+                        </span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {provider.description}
+                        </span>
+                      </span>
+                    </Button>
+                  </form>
                 );
               })}
-
-              <div className="flex items-center gap-3 py-2">
-                <Separator className="flex-1" />
-                <span className="text-xs text-muted-foreground">or continue with email</span>
-                <Separator className="flex-1" />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="email">Work email</Label>
-                <Input id="email" type="email" placeholder="name@company.com" />
-              </div>
-              <Button className="w-full">
-                Continue
-                <ArrowRight className="size-4" />
-              </Button>
             </CardContent>
             <CardFooter className="flex flex-col gap-3 text-xs text-muted-foreground">
               <div className="flex w-full items-center justify-between">

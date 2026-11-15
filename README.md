@@ -1,36 +1,128 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# JiffyCRM UI
 
-## Getting Started
+Next.js frontend for JiffyCRM. The UI owns the OAuth/OIDC flow and calls the `identity-link` gRPC service server-side to resolve every login to an internal `user_id`.
 
-First, run the development server:
+## Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```text
+Browser
+  -> Next.js Auth.js route / session cookie (contains only the internal user ID)
+  -> server-side gRPC client
+  -> identity-link GetOrCreate
+  -> identity_link PostgreSQL
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Rules:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- The browser never calls identity-link.
+- Only server code imports `lib/identity-link.ts`.
+- The session contains only the internal user ID; email, name, provider subject, and tokens are not exposed.
+- The UI has no user database. identity-link remains the identity authority.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Requirements
 
-## Learn More
+- Node.js 20.9+
+- npm
+- A running identity-link gRPC service on `localhost:50051` (or `identity-link:50051` in Docker)
+- OAuth credentials for at least one provider
 
-To learn more about Next.js, take a look at the following resources:
+## Setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Secrets are managed in Infisical. The repository is linked to the `jiffycrm` project through `.infisical.yaml`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm install
+infisical login
+infisical init     # first time only; select jiffycrm
+infisical secrets-manager run --env=dev -- npm run dev
+```
 
-## Deploy on Vercel
+Open http://localhost:3000/login.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`.env.local` is not required when using Infisical. Never commit real secrets; `.env.local` remains ignored if you need a temporary local override.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Environment
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `AUTH_SECRET` | yes | At least 32 random bytes; generate with `openssl rand -base64 48` |
+| `AUTH_URL` | yes | `http://localhost:3000` locally; public HTTPS origin in production |
+| `AUTH_TRUST_HOST` | Docker/proxies | Set to `true` only when the host is controlled by the deployment |
+| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | optional pair | Enables Google sign-in |
+| `AUTH_MICROSOFT_ENTRA_ID_ID` / `AUTH_MICROSOFT_ENTRA_ID_SECRET` | optional pair | Enables Microsoft Entra ID sign-in |
+| `AUTH_MICROSOFT_ENTRA_ID_ISSUER` | B2B | Default: `https://login.microsoftonline.com/organizations/v2.0` |
+| `IDENTITY_LINK_ADDR` | yes | `localhost:50051` locally, `identity-link:50051` in Compose |
+| `ALLOWED_MICROSOFT_TENANT_IDS` | optional | Comma-separated Entra tenant GUID allowlist; strongly recommended in production |
+
+Never commit `.env.local`. It is ignored by git. The canonical dev values live in Infisical.
+
+## Provider setup
+
+### Google
+
+1. Create an OAuth 2.0 Web application client in Google Cloud.
+2. Add redirect URI `http://localhost:3000/api/auth/callback/google`.
+3. Add the production redirect URI when deploying.
+4. Set `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
+
+Google sign-in requires a verified email (`email_verified === true`).
+
+### Microsoft Entra ID (B2B)
+
+1. Register an application in Microsoft Entra admin center.
+2. Supported account types: multi-tenant organizational accounts.
+3. Add redirect URI `http://localhost:3000/api/auth/callback/microsoft-entra-id`.
+4. Create a client secret and set `AUTH_MICROSOFT_ENTRA_ID_ID` / `AUTH_MICROSOFT_ENTRA_ID_SECRET`.
+5. Keep `AUTH_MICROSOFT_ENTRA_ID_ISSUER=https://login.microsoftonline.com/organizations/v2.0` for B2B.
+6. In Token configuration, add the optional ID-token claim `email` for managed users. Without an email claim, sign-in is rejected because identity-link requires an email.
+7. Optionally set `ALLOWED_MICROSOFT_TENANT_IDS` to restrict which organizations can sign in.
+
+The provider subject sent to identity-link is `${tid}:${oid}` so users from different tenants cannot collide. Microsoft Entra's email claim is tenant-mutable; account linking by email is a documented trust assumption. Use a tenant allowlist and review the security notes in identity-link.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm run start` | Production server |
+| `npm run lint` | ESLint |
+| `npm test` | Provider identity mapping tests |
+| `./scripts/sync-identity-proto.sh` | Refresh the vendored identity-link proto |
+
+## Session behavior
+
+- Auth.js JWT strategy; no adapter and no UI database.
+- 7-day session, refreshed at most once per day.
+- `signIn` calls identity-link with the provider identity and email.
+- The internal user ID is stored in the JWT and returned as `session.user.id`.
+- Name, email, picture, and provider claims are stripped from the token/session.
+- A failed identity-link call fails the login closed with a generic error.
+
+## Testing and validation
+
+```bash
+npm run lint
+npm run build
+npm test
+```
+
+Manual checks:
+
+1. Start identity-link and confirm gRPC health.
+2. Sign in with Google; verify `/dashboard` shows the internal UUID.
+3. Verify `GetByProvider` in identity-link returns the same user.
+4. Sign in with Microsoft Entra ID; verify the composite `tid:oid` subject.
+5. Confirm `/api/auth/session` contains only the internal user ID.
+6. Stop identity-link and confirm login fails without creating a session.
+
+## Docker
+
+The runtime image includes the vendored `proto/` directory, so the gRPC client works after build.
+
+```bash
+docker build -t jiffycrm/ui .
+docker run --rm -p 3000:3000 --env-file .env.local jiffycrm/ui
+```
+
+In the overview Compose stack, set `IDENTITY_LINK_ADDR=identity-link:50051`. See the `overview` repository for the full stack.
