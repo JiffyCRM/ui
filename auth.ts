@@ -62,7 +62,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: false,
   session: {
     strategy: "jwt",
-    maxAge: 7 * 24 * 60 * 60,
+    maxAge: 24 * 60 * 60,
     updateAge: 24 * 60 * 60,
   },
   pages: {
