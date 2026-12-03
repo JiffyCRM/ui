@@ -18,6 +18,14 @@ const themeInitScript = `(function(){try{var key="jiffy-theme";var stored=null;t
 export const metadata: Metadata = {
   title: "JiffyCRM",
   description: "Customer relationship platform",
+  icons: [
+    {
+      rel: "icon",
+      type: "image/svg+xml",
+      sizes: "any",
+      url: "/jiffy.svg",
+    },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

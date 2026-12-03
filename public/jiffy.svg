@@ -1,0 +1,22 @@
+<svg width="100" height="100" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="mask0_1_58" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+<rect width="100" height="100" fill="#D9D9D9"/>
+</mask>
+<g mask="url(#mask0_1_58)">
+<circle cx="88" cy="50" r="49.5" fill="url(#paint0_radial_1_58)" stroke="url(#paint1_radial_1_58)"/>
+<ellipse cx="59" cy="33.5" rx="6" ry="11.5" fill="black"/>
+<ellipse cx="86" cy="38.5" rx="6" ry="11.5" fill="black"/>
+<path d="M60 57C67.5 62.5 75.5 59.3333 76 59.5" stroke-width="2" stroke-linecap="round" stroke="black"/>
+<circle cx="29.5" cy="12.5" r="7.5" fill="white"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_1_58" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(88 50) rotate(90) scale(50)">
+<stop offset="0.649038" stop-color="#F0ECEC"/>
+<stop offset="1" stop-color="white"/>
+</radialGradient>
+<radialGradient id="paint1_radial_1_58" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(88 50) rotate(90) scale(50)">
+<stop stop-color="white"/>
+<stop offset="0.991565" stop-color="#F8F8F8"/>
+</radialGradient>
+</defs>
+</svg>
