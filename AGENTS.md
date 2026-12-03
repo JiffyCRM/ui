@@ -21,7 +21,7 @@ The homepage (`app/page.tsx` → `app/home-client.tsx`) no longer uses a centere
 
 ## Libraries used together
 
-- **shadcn** (`@components/ui/*`): `Button`, `Card`, `CardHeader`, `CardTitle`, `CardContent`, `CardDescription`, `Badge`
-- **Vercel UI SDK** (`@ui-sdk/react`, `@ui-sdk/core`): `Switch` in `components/theme-toggle.tsx`; agent bridge `createAgent()` + `agent.snapshot()` in `lib/agent.ts`; `@ui-sdk/core/web.css` imported in `app/globals.css`
+- **shadcn** (`@components/ui/*`): `Button`, `Card`, `CardHeader`, `CardTitle`, `CardContent`, `CardDescription`, `Badge`. The dark/light mode toggle uses shadcn `Button`.
+- **Vercel UI SDK** (`@ui-sdk/react`, `@ui-sdk/core`): agent bridge `createAgent()` + `agent.snapshot()` in `lib/agent.ts` — used to read agent content from the page.
 
 The page is split into a Server Component (`app/page.tsx`, exports `metadata`) and a Client Component (`app/home-client.tsx`, holds the agent snapshot logic) because Next.js requires `metadata` to be resolved on the server.
