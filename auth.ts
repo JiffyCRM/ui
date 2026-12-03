@@ -59,7 +59,7 @@ if (
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
   secret: process.env.AUTH_SECRET,
-  trustHost: process.env.AUTH_TRUST_HOST === "true",
+  trustHost: false,
   session: {
     strategy: "jwt",
     maxAge: 7 * 24 * 60 * 60,

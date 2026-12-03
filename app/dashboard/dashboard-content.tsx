@@ -16,12 +16,12 @@ import {
 import { getCurrentUser } from "@/lib/auth/session";
 
 export async function DashboardContent() {
-  await connection();
-
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
   }
+
+  await connection();
 
   return (
     <div className="space-y-6">
