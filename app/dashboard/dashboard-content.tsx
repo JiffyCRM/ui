@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Mail } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export async function DashboardContent() {
@@ -78,6 +79,30 @@ export async function DashboardContent() {
               Sign out
             </Button>
           </form>
+        </CardFooter>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Mail className="size-5" />
+            Connect Gmail
+          </CardTitle>
+          <CardDescription>
+            Authorize JiffyCRM to access your Gmail mailbox for CRM
+            integration.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
+            Connect your Gmail mailbox to JiffyCRM. You will be redirected to
+            Google to complete the authorization.
+          </p>
+        </CardContent>
+        <CardFooter>
+          <a href="/gmail/connect" className="inline-flex w-full items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 px-4 py-2">
+            Connect Gmail
+          </a>
         </CardFooter>
       </Card>
     </div>
