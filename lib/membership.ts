@@ -104,32 +104,87 @@ type ListInvitationsCallback = (
 
 type ListMyOrganizationsMethod = (
   request: Record<string, never>,
+  metadata: grpc.Metadata,
   options: grpc.CallOptions,
   callback: ListMyOrganizationsCallback,
 ) => grpc.ClientUnaryCall;
 
 type CreateOrganizationMethod = (
   request: CreateOrganizationRequest,
+  metadata: grpc.Metadata,
   options: grpc.CallOptions,
   callback: CreateOrganizationCallback,
 ) => grpc.ClientUnaryCall;
 
 type CreateInvitationMethod = (
   request: CreateInvitationRequest,
+  metadata: grpc.Metadata,
   options: grpc.CallOptions,
   callback: CreateInvitationCallback,
 ) => grpc.ClientUnaryCall;
 
 type AcceptInvitationMethod = (
   request: AcceptInvitationRequest,
+  metadata: grpc.Metadata,
   options: grpc.CallOptions,
   callback: AcceptInvitationCallback,
 ) => grpc.ClientUnaryCall;
 
 type ListInvitationsMethod = (
-  request: { organization_id: string; status_filter: string },
+  // Wire keys are camelCase: proto-loader runs with keepCase: false.
+  request: { organizationId: string; statusFilter: string },
+  metadata: grpc.Metadata,
   options: grpc.CallOptions,
   callback: ListInvitationsCallback,
+) => grpc.ClientUnaryCall;
+
+type ListMembersCallback = (
+  error: grpc.ServiceError | null,
+  response?: { members?: Member[] },
+) => void;
+
+type ListMembersMethod = (
+  request: { organizationId: string; statusFilter: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListMembersCallback,
+) => grpc.ClientUnaryCall;
+
+type CheckPermissionMethod = (
+  request: { organizationId: string; permission: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: { allowed?: boolean },
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type ListRolesMethod = (
+  request: { organizationId: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: { roles?: Role[] },
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type RoleAssignmentMethod = (
+  request: { organizationId: string; internalId: string; roleIds: string[] },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: Member,
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type RemoveMemberMethod = (
+  request: { organizationId: string; internalId: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (error: grpc.ServiceError | null) => void,
 ) => grpc.ClientUnaryCall;
 
 interface MembershipServiceClient extends grpc.Client {
@@ -138,6 +193,12 @@ interface MembershipServiceClient extends grpc.Client {
   createInvitation: CreateInvitationMethod;
   acceptInvitation: AcceptInvitationMethod;
   listInvitations: ListInvitationsMethod;
+  listMembers: ListMembersMethod;
+  checkPermission: CheckPermissionMethod;
+  listRoles: ListRolesMethod;
+  assignRoles: RoleAssignmentMethod;
+  removeRoles: RoleAssignmentMethod;
+  removeMember: RemoveMemberMethod;
 }
 
 type MembershipServiceConstructor = new (
@@ -161,11 +222,135 @@ let client: MembershipServiceClient | undefined;
 export class MembershipError extends Error {
   readonly grpcCode: grpc.status;
 
-  constructor(grpcCode: grpc.status) {
-    super(`membership request failed with gRPC code ${grpcCode}`);
+  constructor(grpcCode: grpc.status, detail?: string) {
+    super(
+      detail
+        ? `membership request failed with gRPC code ${grpcCode}: ${detail}`
+        : `membership request failed with gRPC code ${grpcCode}`,
+    );
     this.name = "MembershipError";
     this.grpcCode = grpcCode;
   }
+}
+
+// proto-loader is configured with keepCase: false, so wire responses arrive
+// camelCase with Timestamp objects ({ seconds, nanos }). The exported types
+// above (and every API route/client) use snake_case with ISO string
+// timestamps, so raw responses are normalized at this boundary.
+type RawTimestamp = { seconds?: string | number; nanos?: number } | undefined;
+
+interface RawRole {
+  roleId?: string;
+  organizationId?: string;
+  name?: string;
+  position?: number;
+  isEveryone?: boolean;
+  isDefault?: boolean;
+  color?: string;
+  hoist?: boolean;
+  mentionable?: boolean;
+  permissions?: string[];
+  createdAt?: RawTimestamp;
+  updatedAt?: RawTimestamp;
+}
+
+interface RawOrganization {
+  organizationId?: string;
+  name?: string;
+  slug?: string;
+  status?: string;
+  createdAt?: RawTimestamp;
+  updatedAt?: RawTimestamp;
+}
+
+interface RawMember {
+  organizationId?: string;
+  internalId?: string;
+  status?: string;
+  joinedAt?: RawTimestamp;
+  roles?: RawRole[];
+  highestPosition?: number;
+  createdAt?: RawTimestamp;
+  updatedAt?: RawTimestamp;
+}
+
+interface RawInvitation {
+  invitationId?: string;
+  organizationId?: string;
+  invitedInternalId?: string;
+  roles?: RawRole[];
+  status?: string;
+  invitedBy?: string;
+  expiresAt?: RawTimestamp;
+  createdAt?: RawTimestamp;
+  acceptedAt?: RawTimestamp;
+}
+
+function timestampToIso(timestamp: RawTimestamp): string {
+  if (!timestamp) {
+    return "";
+  }
+  const seconds = Number(timestamp.seconds ?? 0);
+  const nanos = timestamp.nanos ?? 0;
+  if (!seconds && !nanos) {
+    return "";
+  }
+  return new Date(seconds * 1000 + Math.floor(nanos / 1_000_000)).toISOString();
+}
+
+function mapRole(raw: RawRole): Role {
+  return {
+    role_id: raw.roleId ?? "",
+    organization_id: raw.organizationId ?? "",
+    name: raw.name ?? "",
+    position: raw.position ?? 0,
+    is_everyone: raw.isEveryone ?? false,
+    is_default: raw.isDefault ?? false,
+    color: raw.color ?? "",
+    hoist: raw.hoist ?? false,
+    mentionable: raw.mentionable ?? false,
+    permissions: raw.permissions ?? [],
+    created_at: timestampToIso(raw.createdAt),
+    updated_at: timestampToIso(raw.updatedAt),
+  };
+}
+
+function mapOrganization(raw: RawOrganization): Organization {
+  return {
+    organization_id: raw.organizationId ?? "",
+    name: raw.name ?? "",
+    slug: raw.slug ?? "",
+    status: raw.status ?? "",
+    created_at: timestampToIso(raw.createdAt),
+    updated_at: timestampToIso(raw.updatedAt),
+  };
+}
+
+function mapMember(raw: RawMember): Member {
+  return {
+    organization_id: raw.organizationId ?? "",
+    internal_id: raw.internalId ?? "",
+    status: raw.status ?? "",
+    joined_at: timestampToIso(raw.joinedAt),
+    roles: (raw.roles ?? []).map(mapRole),
+    highest_position: raw.highestPosition ?? 0,
+    created_at: timestampToIso(raw.createdAt),
+    updated_at: timestampToIso(raw.updatedAt),
+  };
+}
+
+function mapInvitation(raw: RawInvitation): Invitation {
+  return {
+    invitation_id: raw.invitationId ?? "",
+    organization_id: raw.organizationId ?? "",
+    invited_internal_id: raw.invitedInternalId ?? "",
+    roles: (raw.roles ?? []).map(mapRole),
+    status: raw.status ?? "",
+    invited_by: raw.invitedBy ?? "",
+    expires_at: timestampToIso(raw.expiresAt),
+    created_at: timestampToIso(raw.createdAt),
+    accepted_at: timestampToIso(raw.acceptedAt),
+  };
 }
 
 function getServiceConstructor(): MembershipServiceConstructor {
@@ -201,7 +386,7 @@ function getClient(): MembershipServiceClient {
     return client;
   }
 
-  const address = process.env.USER_SERVICE_ADDR?.trim() || "localhost:50053";
+  const address = process.env.MEMBERSHIP_ADDR?.trim() || "localhost:50052";
   const ServiceConstructor = getServiceConstructor();
   client = new ServiceConstructor(address, grpc.credentials.createInsecure());
   return client;
@@ -216,17 +401,20 @@ export async function listMyOrganizations(
   metadata.add("x-user-id", userId);
 
   return new Promise((resolve, reject) => {
-    membershipClient.listMyOrganizations({}, { deadline, metadata } as any, (error: grpc.ServiceError | null, response?: ListOrganizationsResponse) => {
+    membershipClient.listMyOrganizations({}, metadata, { deadline }, (error: grpc.ServiceError | null, response?: ListOrganizationsResponse) => {
       if (error) {
-        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN));
+        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
         return;
       }
-      if (!response) {
+      const raw = response as unknown as
+        | { organizations?: RawOrganization[] }
+        | undefined;
+      if (!raw) {
         reject(new MembershipError(grpc.status.INTERNAL));
         return;
       }
 
-      resolve(response);
+      resolve({ organizations: (raw.organizations ?? []).map(mapOrganization) });
     });
   });
 }
@@ -241,17 +429,18 @@ export async function createOrganization(
   metadata.add("x-user-id", userId);
 
   return new Promise((resolve, reject) => {
-    membershipClient.createOrganization(input, { deadline, metadata } as any, (error: grpc.ServiceError | null, response?: Organization) => {
+    membershipClient.createOrganization(input, metadata, { deadline }, (error: grpc.ServiceError | null, response?: Organization) => {
       if (error) {
-        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN));
+        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
         return;
       }
-      if (!response?.organization_id) {
+      const raw = response as unknown as RawOrganization | undefined;
+      if (!raw?.organizationId) {
         reject(new MembershipError(grpc.status.INTERNAL));
         return;
       }
 
-      resolve(response);
+      resolve(mapOrganization(raw));
     });
   });
 }
@@ -266,17 +455,23 @@ export async function createInvitation(
   metadata.add("x-user-id", userId);
 
   return new Promise((resolve, reject) => {
-    membershipClient.createInvitation(input, { deadline, metadata } as any, (error: grpc.ServiceError | null, response?: CreateInvitationResponse) => {
+    membershipClient.createInvitation(input, metadata, { deadline }, (error: grpc.ServiceError | null, response?: CreateInvitationResponse) => {
       if (error) {
-        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN));
+        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
         return;
       }
-      if (!response?.invitation?.invitation_id) {
+      const raw = response as unknown as
+        | { invitation?: RawInvitation; token?: string }
+        | undefined;
+      if (!raw?.invitation?.invitationId) {
         reject(new MembershipError(grpc.status.INTERNAL));
         return;
       }
 
-      resolve(response);
+      resolve({
+        invitation: mapInvitation(raw.invitation),
+        token: raw.token ?? "",
+      });
     });
   });
 }
@@ -291,17 +486,18 @@ export async function acceptInvitation(
   metadata.add("x-user-id", userId);
 
   return new Promise((resolve, reject) => {
-    membershipClient.acceptInvitation(input, { deadline, metadata } as any, (error: grpc.ServiceError | null, response?: Member) => {
+    membershipClient.acceptInvitation(input, metadata, { deadline }, (error: grpc.ServiceError | null, response?: Member) => {
       if (error) {
-        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN));
+        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
         return;
       }
-      if (!response?.internal_id) {
+      const raw = response as unknown as RawMember | undefined;
+      if (!raw?.internalId) {
         reject(new MembershipError(grpc.status.INTERNAL));
         return;
       }
 
-      resolve(response);
+      resolve(mapMember(raw));
     });
   });
 }
@@ -316,17 +512,199 @@ export async function listInvitations(
   metadata.add("x-user-id", userId);
 
   return new Promise((resolve, reject) => {
-    membershipClient.listInvitations({ organization_id: organizationId, status_filter: "" }, { deadline, metadata } as any, (error: grpc.ServiceError | null, response?: { invitations: Invitation[] }) => {
+    membershipClient.listInvitations({ organizationId, statusFilter: "" }, metadata, { deadline }, (error: grpc.ServiceError | null, response?: { invitations: Invitation[] }) => {
       if (error) {
-        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN));
+        reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
         return;
       }
-      if (!response) {
+      const raw = response as unknown as
+        | { invitations?: RawInvitation[] }
+        | undefined;
+      if (!raw) {
         reject(new MembershipError(grpc.status.INTERNAL));
         return;
       }
 
-      resolve(response.invitations ?? []);
+      resolve((raw.invitations ?? []).map(mapInvitation));
     });
+  });
+}
+
+/**
+ * List all members of an organization (actor must be an active member
+ * with org.members.read permission, enforced by the membership service).
+ * Returns the full list; filtering/sorting/pagination happen in the UI.
+ */
+export async function listMembers(
+  userId: string,
+  organizationId: string,
+): Promise<Member[]> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.listMembers(
+      { organizationId, statusFilter: "" },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as
+          | { members?: RawMember[] }
+          | undefined;
+        if (!raw) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve((raw.members ?? []).map(mapMember));
+      },
+    );
+  });
+}
+
+/**
+ * Whether the caller holds a permission in an organization
+ * (e.g. "org.members.manage"). internal_id defaults to the caller.
+ */
+export async function checkPermission(
+  userId: string,
+  organizationId: string,
+  permission: string,
+): Promise<boolean> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.checkPermission(
+      { organizationId, permission },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        resolve(Boolean(response?.allowed));
+      },
+    );
+  });
+}
+
+export async function listRoles(userId: string, organizationId: string): Promise<Role[]> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.listRoles(
+      { organizationId },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { roles?: RawRole[] } | undefined;
+        if (!raw) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve((raw.roles ?? []).map(mapRole));
+      },
+    );
+  });
+}
+
+async function roleAssignment(
+  userId: string,
+  organizationId: string,
+  targetId: string,
+  roleIds: string[],
+  assign: boolean,
+): Promise<Member> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+  const method = assign ? membershipClient.assignRoles : membershipClient.removeRoles;
+
+  return new Promise((resolve, reject) => {
+    // grpc-js methods must be invoked on the client (unbound calls lose `this`).
+    method.call(
+      membershipClient,
+      { organizationId, internalId: targetId, roleIds },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as RawMember | undefined;
+        if (!raw?.internalId) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapMember(raw));
+      },
+    );
+  });
+}
+
+export async function assignRoles(
+  userId: string,
+  organizationId: string,
+  targetId: string,
+  roleIds: string[],
+): Promise<Member> {
+  return roleAssignment(userId, organizationId, targetId, roleIds, true);
+}
+
+export async function removeRoles(
+  userId: string,
+  organizationId: string,
+  targetId: string,
+  roleIds: string[],
+): Promise<Member> {
+  return roleAssignment(userId, organizationId, targetId, roleIds, false);
+}
+
+/**
+ * Kick a member from an organization. The membership service enforces
+ * org.members.manage and role hierarchy (actor must be strictly above
+ * the target, which also makes self-kick impossible server-side).
+ */
+export async function removeMember(
+  userId: string,
+  organizationId: string,
+  targetId: string,
+): Promise<void> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.removeMember(
+      { organizationId, internalId: targetId },
+      metadata,
+      { deadline },
+      (error) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        resolve();
+      },
+    );
   });
 }

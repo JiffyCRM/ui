@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToastProvider, Toaster } from "@/components/ui/toast";
 
 import { OrganizationDetailClient } from "./organization-detail-client";
 
@@ -12,13 +13,12 @@ export default async function OrganizationDetailPage({ params }: { params: Promi
   const { id } = await params;
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10">
-      <div className="mx-auto w-full max-w-6xl">
-        <Suspense fallback={<OrganizationDetailSkeleton />}>
-          <OrganizationDetailClient organizationId={id} />
-        </Suspense>
-      </div>
-    </main>
+    <ToastProvider>
+      <Suspense fallback={<OrganizationDetailSkeleton />}>
+        <OrganizationDetailClient organizationId={id} />
+      </Suspense>
+      <Toaster />
+    </ToastProvider>
   );
 }
 

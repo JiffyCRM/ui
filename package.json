@@ -1,6 +1,6 @@
 {
   "name": "ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "engines": {
     "node": ">=18.0.0"
@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/auth/providers.test.ts"
+    "test": "tsx --test lib/auth/providers.test.ts lib/auth/dev-env-warnings.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

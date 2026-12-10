@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import * as grpc from "@grpc/grpc-js";
+
 import { getCurrentUser } from "@/lib/auth/session";
-import { listMyOrganizations, MembershipError } from "@/lib/membership";
+import { listMyOrganizations, listMembers, checkPermission, MembershipError } from "@/lib/membership";
+import { getUserProfile } from "@/lib/user";
 
 export async function GET(
   request: NextRequest,
@@ -20,12 +23,37 @@ export async function GET(
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ members: [] });
+    const [members, canManageMembers, canAssignRoles] = await Promise.all([
+      listMembers(user.id, id),
+      checkPermission(user.id, id, "org.members.manage").catch(() => false),
+      checkPermission(user.id, id, "org.roles.assign").catch(() => false),
+    ]);
+
+    // Resolve display names (and avatars) from the user service. Members
+    // without a saved profile (or if that lookup fails) get a null name.
+    const membersWithProfiles = await Promise.all(
+      members.map(async (member) => {
+        try {
+          const profile = await getUserProfile(member.internal_id);
+          return { ...member, name: profile.name || null, avatar_url: profile.avatar_url || null };
+        } catch {
+          return { ...member, name: null, avatar_url: null };
+        }
+      }),
+    );
+
+    return NextResponse.json({ members: membersWithProfiles, canManageMembers, canAssignRoles, currentUserId: user.id });
   } catch (error) {
     if (error instanceof MembershipError) {
+      const status =
+        error.grpcCode === grpc.status.UNAUTHENTICATED
+          ? 401
+          : error.grpcCode === grpc.status.PERMISSION_DENIED
+            ? 403
+            : 500;
       return NextResponse.json(
         { error: "Failed to fetch members", details: error.message },
-        { status: error.grpcCode === 16 ? 401 : 500 },
+        { status },
       );
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

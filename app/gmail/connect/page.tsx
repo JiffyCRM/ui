@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { connectGmail } from "@/app/actions/gmail";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,17 +17,18 @@ export const metadata = {
   title: "Connect Gmail | JiffyCRM",
 };
 
-export default function ConnectGmailPage({
+export default async function ConnectGmailPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | string[] | undefined };
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const error = typeof searchParams.error === "string" ? searchParams.error : null;
-  const message = typeof searchParams.message === "string" ? searchParams.message : null;
+  const resolvedParams = await searchParams;
+  const error = typeof resolvedParams.error === "string" ? resolvedParams.error : null;
+  const message = typeof resolvedParams.message === "string" ? resolvedParams.message : null;
 
   if (error) {
     return (
-      <main className="min-h-screen bg-background px-4 py-10">
+      <div className="mx-auto w-full max-w-3xl p-4">
         <div className="mx-auto w-full max-w-3xl">
           <Card className="border-destructive">
             <CardHeader>
@@ -44,21 +47,21 @@ export default function ConnectGmailPage({
               </p>
             </CardContent>
             <CardFooter>
-              <a href="/gmail/connect" className="inline-flex items-center rounded-md text-sm font-medium ring-offset-background transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-4 py-2">
+              <Link href="/gmail/connect" className="inline-flex items-center rounded-md text-sm font-medium ring-offset-background transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-4 py-2">
                 Try again
-              </a>
-              <a href="/dashboard" className="mt-2 inline-flex items-center rounded-md text-sm font-medium ring-offset-background transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-4 py-2">
-                Back to dashboard
-              </a>
+              </Link>
+              <Link href="/organizations" className="mt-2 inline-flex items-center rounded-md text-sm font-medium ring-offset-background transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 px-4 py-2">
+                Back to organizations
+              </Link>
             </CardFooter>
           </Card>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10">
+    <div className="mx-auto w-full max-w-3xl p-4">
       <div className="mx-auto w-full max-w-3xl">
         <Card>
           <CardHeader>
@@ -91,6 +94,6 @@ export default function ConnectGmailPage({
           </CardContent>
         </Card>
       </div>
-    </main>
+    </div>
   );
 }

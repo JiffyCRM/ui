@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import * as grpc from "@grpc/grpc-js";
+
 import { getCurrentUser } from "@/lib/auth/session";
-import { listMyOrganizations, MembershipError } from "@/lib/membership";
+import { listMyOrganizations, listRoles, MembershipError } from "@/lib/membership";
 
 export async function GET(
   request: NextRequest,
@@ -20,12 +22,19 @@ export async function GET(
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ roles: [] });
+    const roles = await listRoles(user.id, id);
+    return NextResponse.json({ roles });
   } catch (error) {
     if (error instanceof MembershipError) {
+      const status =
+        error.grpcCode === grpc.status.UNAUTHENTICATED
+          ? 401
+          : error.grpcCode === grpc.status.PERMISSION_DENIED
+            ? 403
+            : 500;
       return NextResponse.json(
         { error: "Failed to fetch roles", details: error.message },
-        { status: error.grpcCode === 16 ? 401 : 500 },
+        { status },
       );
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

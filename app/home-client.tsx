@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Logo } from "@/components/logo";
 import { agent } from "@/lib/agent";
 import type { AgentComponent } from "@ui-sdk/react/agent";
 
@@ -56,7 +57,7 @@ export function HomeClient() {
       <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-sm supports-[backdrop-filter]:bg-background/60">
         <div className="flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 mx-auto lg:px-8">
           <div className="flex items-center gap-2">
-            <Building2 className="size-6 text-primary" />
+            <Logo />
             <span className="font-semibold tracking-tight text-foreground">
               JiffyCRM
             </span>

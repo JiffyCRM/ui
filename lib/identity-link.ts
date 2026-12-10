@@ -25,8 +25,27 @@ type GetOrCreateMethod = (
   callback: GetOrCreateCallback,
 ) => grpc.ClientUnaryCall;
 
+export type ProviderAccount = {
+  id: string;
+  provider: string;
+  created_at: string;
+};
+
+type ListProvidersCallback = (
+  error: grpc.ServiceError | null,
+  response?: { providers?: unknown[] },
+) => void;
+
+type ListProvidersMethod = (
+  request: { userId: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListProvidersCallback,
+) => grpc.ClientUnaryCall;
+
 interface IdentityServiceClient extends grpc.Client {
   getOrCreate: GetOrCreateMethod;
+  listProviders: ListProvidersMethod;
 }
 
 type IdentityServiceConstructor = new (
@@ -115,3 +134,62 @@ export async function getOrCreateUser(input: GetOrCreateRequest): Promise<{ id: 
     });
   });
 }
+
+type RawTimestamp = { seconds?: string | number; nanos?: number } | undefined;
+
+function timestampToIso(timestamp: RawTimestamp): string {
+  if (!timestamp) {
+    return "";
+  }
+  const seconds = Number(timestamp.seconds ?? 0);
+  const nanos = timestamp.nanos ?? 0;
+  if (!seconds && !nanos) {
+    return "";
+  }
+  return new Date(seconds * 1000 + Math.floor(nanos / 1_000_000)).toISOString();
+}
+
+/**
+ * List the OAuth provider accounts linked to a user. Requires x-user-id
+ * metadata (identity-link authenticates every RPC except the sign-in entry
+ * points). The provider subject is deliberately NOT exposed: callers get
+ * only the provider name and link date.
+ */
+export async function listProviders(userId: string): Promise<ProviderAccount[]> {
+  const rawProviders = await listProvidersRaw(userId);
+  return rawProviders.map((raw) => ({
+    id: raw.id ?? "",
+    provider: raw.provider ?? "",
+    created_at: timestampToIso(raw.createdAt),
+  }));
+}
+
+type RawProviderAccount = {
+  id?: string;
+  provider?: string;
+  providerSubject?: string;
+  createdAt?: RawTimestamp;
+};
+
+async function listProvidersRaw(userId: string): Promise<RawProviderAccount[]> {
+  const identityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    identityClient.listProviders(
+      { userId },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new IdentityLinkError(error.code ?? grpc.status.UNKNOWN));
+          return;
+        }
+        resolve((response?.providers ?? []) as RawProviderAccount[]);
+      },
+    );
+  });
+}
+

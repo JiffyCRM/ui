@@ -29,20 +29,45 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { name, slug } = body;
+    const body = await request.json().catch(() => null);
+    const slug = typeof body?.slug === "string" ? body.slug.trim().toLowerCase() : "";
+    const nameInput = typeof body?.name === "string" ? body.name.trim() : "";
 
-    if (!name || typeof name !== "string") {
-      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    if (!slug) {
+      return NextResponse.json({ error: "Slug is required" }, { status: 400 });
+    }
+    if (slug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      return NextResponse.json(
+        {
+          error:
+            "Slug must contain only lowercase letters, digits, and single hyphens (at most 64 characters)",
+        },
+        { status: 400 },
+      );
+    }
+    if (nameInput.length > 100) {
+      return NextResponse.json(
+        { error: "Name must be at most 100 characters" },
+        { status: 400 },
+      );
     }
 
-    const org = await createOrganization(user.id, { name, slug });
+    // Display name is optional: it defaults to the slug.
+    const org = await createOrganization(user.id, { name: nameInput || slug, slug });
     return NextResponse.json(org);
   } catch (error) {
     if (error instanceof MembershipError) {
+      const status =
+        error.grpcCode === 16
+          ? 401
+          : error.grpcCode === 6
+            ? 409
+            : error.grpcCode === 3
+              ? 400
+              : 500;
       return NextResponse.json(
         { error: "Failed to create organization", details: error.message },
-        { status: error.grpcCode === 16 ? 401 : 500 },
+        { status },
       );
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

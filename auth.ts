@@ -10,6 +10,7 @@ import {
   resolveProviderIdentity,
 } from "@/lib/auth/providers";
 import { getOrCreateUser, IdentityLinkError } from "@/lib/identity-link";
+import { getUserProfile, UserError } from "@/lib/user";
 
 const providers: NextAuthConfig["providers"] = [];
 
@@ -146,19 +147,47 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         },
       };
     },
-    authorized({ auth: session, request }) {
+    async authorized({ auth: session, request }) {
       const publicPaths = [
         "/login",
         "/api/auth",
         "/",
       ];
+      const pathname = request.nextUrl.pathname;
       const isPublic = publicPaths.some((path) =>
-        request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(path + "/"),
+        pathname === path || pathname.startsWith(path + "/"),
       );
       if (isPublic) {
         return true;
       }
-      return Boolean(session?.user?.id);
+
+      const userId = session?.user?.id;
+      if (!userId) {
+        return false;
+      }
+
+      // Onboarding gate: an account without a user-service profile (first
+      // sign-in via a newly connected provider, or a deleted profile) must
+      // complete setup before using the app. Only a definitive NotFound
+      // redirects; other lookup failures fail open so a user-service
+      // outage cannot lock everyone out.
+      let hasProfile = true;
+      try {
+        const profile = await getUserProfile(userId);
+        hasProfile = Boolean(profile?.name);
+      } catch (error) {
+        if (error instanceof UserError && error.grpcCode === 5) {
+          hasProfile = false;
+        }
+      }
+
+      if (!hasProfile && pathname !== "/welcome") {
+        return Response.redirect(new URL("/welcome", request.url));
+      }
+      if (hasProfile && pathname === "/welcome") {
+        return Response.redirect(new URL("/organizations", request.url));
+      }
+      return true;
     },
   },
 });

@@ -3,6 +3,7 @@ import { Building2, Globe, Lock, ShieldCheck } from "lucide-react";
 
 import { signInWithGoogle, signInWithMicrosoft } from "@/app/actions/auth";
 import { LoginError } from "@/app/login/auth-error";
+import { Logo } from "@/components/logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +41,7 @@ export default function LoginPage() {
       <div className="grid min-h-screen lg:grid-cols-2">
         <section className="hidden flex-col justify-between bg-muted p-10 lg:flex">
           <div className="flex items-center gap-2 text-lg font-semibold">
-            <Building2 className="size-6" />
+            <Logo />
             JiffyCRM
           </div>
           <div className="max-w-md space-y-6">
@@ -78,7 +79,7 @@ export default function LoginPage() {
             <CardHeader className="flex flex-row items-start justify-between">
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2 lg:hidden">
-                  <Building2 className="size-6" />
+                  <Logo />
                   <span className="font-semibold">JiffyCRM</span>
                 </div>
                 <CardTitle>Sign in to JiffyCRM</CardTitle>

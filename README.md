@@ -34,8 +34,10 @@ Secrets are managed in Infisical. The repository is linked to the `jiffycrm` pro
 npm install
 infisical login
 infisical init     # first time only; select jiffycrm
-infisical secrets-manager run --env=dev -- npm run dev
+make dev           # Infisical dev secrets + npm run dev
 ```
+
+`make dev` is equivalent to `infisical secrets-manager run --env=dev -- npm run dev`. Do not start the dev server with a plain `npm run dev`: no `AUTH_*` variables are injected then, so Google/Microsoft sign-in fails with "not configured" errors. The dev server warns about this at startup when the auth environment is incomplete.
 
 Open http://localhost:3000/login.
 
@@ -52,6 +54,9 @@ Open http://localhost:3000/login.
 | `AUTH_MICROSOFT_ENTRA_ID_ID` / `AUTH_MICROSOFT_ENTRA_ID_SECRET` | optional pair | Enables Microsoft Entra ID sign-in |
 | `AUTH_MICROSOFT_ENTRA_ID_ISSUER` | B2B | Default: `https://login.microsoftonline.com/organizations/v2.0` |
 | `IDENTITY_LINK_ADDR` | yes | `localhost:50051` locally, `identity-link:50051` in Compose |
+| `MEMBERSHIP_ADDR` | yes | `localhost:50052` locally, `membership:50052` in Compose |
+| `USER_SERVICE_ADDR` | yes | `localhost:50053` locally, `user:50053` in Compose |
+| `ENTITY_ADDR` | yes | `localhost:50054` locally, `entity:50054` in Compose |
 | `ALLOWED_MICROSOFT_TENANT_IDS` | optional | Comma-separated Entra tenant GUID allowlist; strongly recommended in production |
 
 Never commit `.env.local`. It is ignored by git. The canonical dev values live in Infisical.
@@ -83,7 +88,8 @@ The provider subject sent to identity-link is `${tid}:${oid}` so users from diff
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Development server |
+| `make dev` | Development server with Infisical dev secrets (preferred) |
+| `npm run dev` | Development server without Infisical injection — OAuth providers will not be configured |
 | `npm run build` | Production build |
 | `npm run start` | Production server |
 | `npm run lint` | ESLint |
@@ -110,7 +116,7 @@ npm test
 Manual checks:
 
 1. Start identity-link and confirm gRPC health.
-2. Sign in with Google; verify `/dashboard` shows the internal UUID.
+2. Sign in with Google; verify `/organizations` loads.
 3. Verify `GetByProvider` in identity-link returns the same user.
 4. Sign in with Microsoft Entra ID; verify the composite `tid:oid` subject.
 5. Confirm `/api/auth/session` contains only the internal user ID.

@@ -2,8 +2,9 @@ import { Suspense } from "react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToastProvider, Toaster } from "@/components/ui/toast";
 
-import OrganizationsClientPage from "./organizations-client-page";
+import { OrganizationsContent } from "./organizations-content";
 
 export const metadata = {
   title: "Organizations | JiffyCRM",
@@ -11,9 +12,14 @@ export const metadata = {
 
 export default function OrganizationsPage() {
   return (
-    <Suspense fallback={<OrganizationsSkeleton />}>
-      <OrganizationsClientPage />
-    </Suspense>
+    <ToastProvider>
+      <div className="mx-auto w-full max-w-6xl p-4">
+        <Suspense fallback={<OrganizationsSkeleton />}>
+          <OrganizationsContent />
+        </Suspense>
+      </div>
+      <Toaster />
+    </ToastProvider>
   );
 }
 
