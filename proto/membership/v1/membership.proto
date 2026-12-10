@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package membership.v1;
+
+option go_package = "github.com/JiffyCRM/membership/api/membership/v1;membershipv1";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+service MembershipService {
+  rpc CreateOrganization (CreateOrganizationRequest) returns (Organization);
+  rpc GetOrganization (GetOrganizationRequest) returns (Organization);
+  rpc ListMyOrganizations (ListMyOrganizationsRequest) returns (ListOrganizationsResponse);
+
+  rpc CreateInvitation (CreateInvitationRequest) returns (CreateInvitationResponse);
+  rpc AcceptInvitation (AcceptInvitationRequest) returns (Member);
+  rpc ListInvitations (ListInvitationsRequest) returns (ListInvitationsResponse);
+}
+
+message Organization {
+  string organization_id = 1;
+  string name = 2;
+  string slug = 3;
+  string status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message CreateOrganizationRequest {
+  string name = 1;
+  string slug = 2;
+}
+
+message GetOrganizationRequest {
+  string organization_id = 1;
+}
+
+message ListMyOrganizationsRequest {}
+
+message ListOrganizationsResponse {
+  repeated Organization organizations = 1;
+}
+
+message Role {
+  string role_id = 1;
+  string organization_id = 2;
+  string name = 3;
+  int32 position = 4;
+  bool is_everyone = 5;
+  bool is_default = 6;
+  string color = 7;
+  bool hoist = 8;
+  bool mentionable = 9;
+  repeated string permissions = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message Member {
+  string organization_id = 1;
+  string internal_id = 2;
+  string status = 3;
+  google.protobuf.Timestamp joined_at = 4;
+  repeated Role roles = 5;
+  int32 highest_position = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message CreateInvitationRequest {
+  string organization_id = 1;
+  string email = 2;
+  repeated string role_ids = 3;
+  int32 expires_in_hours = 4;
+}
+
+message CreateInvitationResponse {
+  message Invitation {
+    string invitation_id = 1;
+    string organization_id = 2;
+    string invited_internal_id = 3;
+    repeated Role roles = 4;
+    string status = 5;
+    string invited_by = 6;
+    google.protobuf.Timestamp expires_at = 7;
+    google.protobuf.Timestamp created_at = 8;
+    google.protobuf.Timestamp accepted_at = 9;
+  }
+  Invitation invitation = 1;
+  string token = 2;
+}
+
+message AcceptInvitationRequest {
+  string token = 1;
+  string email = 2;
+}
+
+message ListInvitationsRequest {
+  string organization_id = 1;
+  string status_filter = 2;
+}
+
+message ListInvitationsResponse {
+  repeated CreateInvitationResponse.Invitation invitations = 1;
+}

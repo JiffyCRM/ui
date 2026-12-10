@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Building2, LogOut, ShieldCheck } from "lucide-react";
+import { Building2, LogOut, ShieldCheck, Users, Plus, User } from "lucide-react";
 
 import { signOutAction } from "@/app/actions/auth";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,21 @@ export async function DashboardContent() {
           Signed in
         </Badge>
       </header>
+
+      <div className="flex flex-wrap gap-3">
+        <Link href="/organizations" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary hover:text-primary/80">
+          <Users className="size-4" />
+          Organizations
+        </Link>
+        <Link href="/organizations" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-border hover:bg-accent transition-colors">
+          <Plus className="size-4" />
+          Create Organization
+        </Link>
+        <Link href="/user" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-border hover:bg-accent transition-colors">
+          <User className="size-4" />
+          Profile
+        </Link>
+      </div>
 
       <Card>
         <CardHeader>

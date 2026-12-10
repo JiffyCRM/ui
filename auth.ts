@@ -59,7 +59,7 @@ if (
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
   secret: process.env.AUTH_SECRET,
-  trustHost: false,
+  trustHost: process.env.NODE_ENV === "development" || process.env.AUTH_TRUST_HOST === "true",
   session: {
     strategy: "jwt",
     maxAge: 24 * 60 * 60,
@@ -147,10 +147,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       };
     },
     authorized({ auth: session, request }) {
-      if (request.nextUrl.pathname.startsWith("/dashboard")) {
-        return Boolean(session?.user?.id);
+      const publicPaths = [
+        "/login",
+        "/api/auth",
+        "/",
+      ];
+      const isPublic = publicPaths.some((path) =>
+        request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(path + "/"),
+      );
+      if (isPublic) {
+        return true;
       }
-      return true;
+      return Boolean(session?.user?.id);
     },
   },
 });

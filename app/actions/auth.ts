@@ -9,7 +9,7 @@ export async function signInWithGoogle() {
     redirect("/login?error=google_not_configured");
   }
 
-  await signIn("google", { redirectTo: "/dashboard" });
+  await signIn("google", { redirectTo: "/organizations" });
 }
 
 export async function signInWithMicrosoft() {
@@ -20,7 +20,7 @@ export async function signInWithMicrosoft() {
     redirect("/login?error=microsoft_not_configured");
   }
 
-  await signIn("microsoft-entra-id", { redirectTo: "/dashboard" });
+  await signIn("microsoft-entra-id", { redirectTo: "/organizations" });
 }
 
 export async function signOutAction() {
