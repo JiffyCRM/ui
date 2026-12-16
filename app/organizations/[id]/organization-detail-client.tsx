@@ -1,89 +1,36 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
-import { Plus, Users, Mail, ChevronLeft, Trash2, AlertCircle, Search, Settings as SettingsIcon, KeyRound, Database } from "lucide-react";
+import { ChevronLeft, AlertCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useToastManager } from "@/components/ui/toast";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import type { PermissionCatalogueEntry } from "@/lib/permissions";
+import { moveRoleTo, type DropPlacement } from "@/lib/role-order";
+import { CreateRoleDialog } from "./create-role-dialog";
+import { EditRoleDialog } from "./edit-role-dialog";
+import { EditMemberRolesDialog } from "./edit-member-roles-dialog";
+import { MembersTable } from "./members-table";
+import { InvitationsTable } from "./invitations-table";
+import { RolesTable } from "./roles-table";
+import { EntitiesView } from "./entities-view";
+import { OrganizationSettings } from "./organization-settings";
+import { InviteDialog } from "./invite-dialog";
+import { KickDialog } from "./kick-dialog";
+import { CreateEntityDialog } from "./create-entity-dialog";
+import { RoleOrderSaveBar } from "./role-order-save-bar";
+import { DeleteRoleDialog } from "./delete-role-dialog";
 
 interface Organization {
   organization_id: string;
@@ -160,60 +107,7 @@ interface EntityWithFields {
   fields: EntityField[];
 }
 
-const ROLE_PERMISSION_OPTIONS = [
-  "org.members.read",
-  "org.members.manage",
-  "org.roles.read",
-  "org.roles.assign",
-  "org.invitations.read",
-  "org.invitations.manage",
-  "org.organization.update",
-];
-
 type Section = "overview" | "members" | "roles" | "invitations" | "entities" | "settings";
-
-type MemberSort = "joined-desc" | "joined-asc" | "name-asc" | "name-desc";
-
-const MEMBER_PAGE_SIZE = 10;
-
-const MEMBER_SORT_OPTIONS: { value: MemberSort; label: string }[] = [
-  { value: "joined-desc", label: "Join date (newest)" },
-  { value: "joined-asc", label: "Join date (oldest)" },
-  { value: "name-asc", label: "Name (A–Z)" },
-  { value: "name-desc", label: "Name (Z–A)" },
-];
-
-/** Human join age, e.g. "today", "3 days ago", "2 months ago", "1 year ago". */
-function formatJoinAge(iso: string): string {
-  if (!iso) {
-    return "Unknown";
-  }
-  const joinedMs = new Date(iso).getTime();
-  if (Number.isNaN(joinedMs)) {
-    return "Unknown";
-  }
-  const days = Math.floor((Date.now() - joinedMs) / 86_400_000);
-  if (days <= 0) {
-    return "today";
-  }
-  if (days === 1) {
-    return "1 day ago";
-  }
-  if (days < 30) {
-    return `${days} days ago`;
-  }
-  const months = Math.floor(days / 30);
-  if (months < 12) {
-    return months === 1 ? "1 month ago" : `${months} months ago`;
-  }
-  const years = Math.floor(days / 365);
-  return years === 1 ? "1 year ago" : `${years} years ago`;
-}
-
-function joinedTime(member: Member): number {
-  const time = member.joined_at ? new Date(member.joined_at).getTime() : 0;
-  return Number.isNaN(time) ? 0 : time;
-}
 
 export function OrganizationDetailClient({ organizationId }: { organizationId: string }) {
   const router = useRouter();
@@ -223,9 +117,6 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
-  const [memberQuery, setMemberQuery] = useState("");
-  const [memberSort, setMemberSort] = useState<MemberSort>("joined-desc");
-  const [memberPage, setMemberPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const searchParams = useSearchParams();
@@ -251,12 +142,91 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
   const [editTarget, setEditTarget] = useState<Member | null>(null);
   const [allRoles, setAllRoles] = useState<Role[]>([]);
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
-  const [rolesLoading, setRolesLoading] = useState(false);
   const [savingRoles, setSavingRoles] = useState(false);
   const [entities, setEntities] = useState<EntityWithFields[]>([]);
+  const [canManageRoles, setCanManageRoles] = useState(false);
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
   const [newRolePermissions, setNewRolePermissions] = useState<string[]>([]);
+  const [roleNameServerError, setRoleNameServerError] = useState<string | null>(null);
+  const [editTargetRole, setEditTargetRole] = useState<Role | null>(null);
+  const [editRoleName, setEditRoleName] = useState("");
+  const [editRolePermissions, setEditRolePermissions] = useState<string[]>([]);
+  const [editRoleNameServerError, setEditRoleNameServerError] = useState<string | null>(null);
+  const [savingEditRole, setSavingEditRole] = useState(false);
+  const [deleteTargetRole, setDeleteTargetRole] = useState<Role | null>(null);
+  const [deletingRole, setDeletingRole] = useState(false);
+  const [permissionCatalogue, setPermissionCatalogue] = useState<PermissionCatalogueEntry[] | null>(null);
+  const [effectivePermissions, setEffectivePermissions] = useState<string[] | null>(null);
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [catalogueError, setCatalogueError] = useState<string | null>(null);
+  const [creatingRole, setCreatingRole] = useState(false);
+  const [draftRoles, setDraftRoles] = useState<Role[] | null>(null);
+  const [savingRoleOrder, setSavingRoleOrder] = useState(false);
+  const [draggedRoleId, setDraggedRoleId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ roleId: string; placement: DropPlacement } | null>(null);
+  // Role names are unique per organization, case-insensitively (the
+  // membership service enforces this on lower(name)).
+  const newRoleNameTakenBy = (() => {
+    const trimmed = newRoleName.trim().toLowerCase();
+    if (!trimmed) {
+      return null;
+    }
+    return roles.find((role) => role.name.trim().toLowerCase() === trimmed)?.name ?? null;
+  })();
+
+  // Hierarchy is enforced server-side but not displayed. Position 0 is
+  // highest rank (Owner), 1000000 is lowest (@everyone). A role can be
+  // reordered only when the caller holds org.roles.manage and the role
+  // sits strictly below the caller's highest role (higher position number,
+  // excluding @everyone), matching the membership service's ReorderRoles
+  // contract.
+  const myHighestPosition =
+    members.find((member) => member.internal_id === currentUserId)?.highest_position ?? null;
+  const isRoleMovable = (role: Role) =>
+    canManageRoles &&
+    myHighestPosition !== null &&
+    !role.is_everyone &&
+    role.position > myHighestPosition;
+  // Displayed ascending by position: Owner (0) at the top, @everyone
+  // (1000000) at the bottom. `draftRoles` stores this displayed order
+  // while reordering.
+  const serverDisplayRoles = [...roles];
+  const displayedRoles = draftRoles ?? serverDisplayRoles;
+  const roleOrderDirty =
+    draftRoles !== null &&
+    draftRoles.some((role, index) => role.role_id !== serverDisplayRoles[index]?.role_id);
+  const movableRolesInOrder = displayedRoles.filter(isRoleMovable);
+  const showReorderColumn = canManageRoles && movableRolesInOrder.length >= 2;
+  // A role is editable when the caller manages roles and it sits below
+  // the caller's highest role (higher position number). @everyone
+  // (position 1000000) qualifies; its name is locked by the service,
+  // handled in the edit dialog.
+  const isRoleEditable = (role: Role) =>
+    canManageRoles && myHighestPosition !== null && role.position > myHighestPosition;
+  const showEditColumn = canManageRoles && roles.some(isRoleEditable);
+  const showActionsColumn = showReorderColumn || showEditColumn;
+  const editNameTakenBy = (() => {
+    if (!editTargetRole || editTargetRole.is_everyone) {
+      return null;
+    }
+    const trimmed = editRoleName.trim().toLowerCase();
+    if (!trimmed) {
+      return null;
+    }
+    return (
+      roles.find(
+        (role) =>
+          role.role_id !== editTargetRole.role_id &&
+          role.name.trim().toLowerCase() === trimmed,
+      )?.name ?? null
+    );
+  })();
+  const editUnchanged =
+    editTargetRole !== null &&
+    (editTargetRole.is_everyone || editRoleName.trim() === editTargetRole.name) &&
+    editRolePermissions.length === editTargetRole.permissions.length &&
+    editRolePermissions.every((code) => editTargetRole.permissions.includes(code));
   const [createEntityOpen, setCreateEntityOpen] = useState(false);
   const [newEntityName, setNewEntityName] = useState("");
   const [newEntityDisplayName, setNewEntityDisplayName] = useState("");
@@ -265,12 +235,13 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
     let cancelled = false;
     void (async () => {
       try {
-        const [orgRes, membersRes, invitationsRes, rolesRes, entitiesRes] = await Promise.all([
+        const [orgRes, membersRes, invitationsRes, rolesRes, entitiesRes, permissionsRes] = await Promise.all([
           fetch(`/api/organizations/${organizationId}`),
           fetch(`/api/organizations/${organizationId}/members`),
           fetch(`/api/organizations/${organizationId}/invitations`),
           fetch(`/api/organizations/${organizationId}/roles`),
           fetch(`/api/organizations/${organizationId}/entities`),
+          fetch(`/api/organizations/${organizationId}/permissions`),
         ]);
         if (!cancelled && orgRes.ok) {
           setOrganization(await orgRes.json());
@@ -291,10 +262,16 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
         if (!cancelled && rolesRes.ok) {
           const data = await rolesRes.json();
           setRoles(data.roles || []);
+          setCanManageRoles(Boolean(data.canManageRoles));
         }
         if (!cancelled && entitiesRes.ok) {
           const data = await entitiesRes.json();
           setEntities(data.entities || []);
+        }
+        if (!cancelled && permissionsRes.ok) {
+          const data = await permissionsRes.json();
+          setPermissionCatalogue(data.permissions || []);
+          setEffectivePermissions(Array.isArray(data.effectivePermissions) ? data.effectivePermissions : null);
         }
       } catch {
         if (!cancelled) {
@@ -363,7 +340,6 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
     setEditTarget(member);
     setSelectedRoleIds(member.roles.map((role) => role.role_id));
     if (allRoles.length === 0) {
-      setRolesLoading(true);
       try {
         const response = await fetch(`/api/organizations/${organizationId}/roles`);
         if (response.ok) {
@@ -372,8 +348,6 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
         }
       } catch {
         // Roles list stays empty; save will surface any server error.
-      } finally {
-        setRolesLoading(false);
       }
     }
   };
@@ -438,30 +412,433 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
     }
   };
 
+  const loadPermissionCatalogue = async (force = false) => {
+    if (!force && (permissionCatalogue !== null || catalogueLoading)) {
+      return;
+    }
+    setCatalogueLoading(true);
+    setCatalogueError(null);
+    try {
+      const response = await fetch(`/api/organizations/${organizationId}/permissions`);
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.details || data?.error || "Failed to load permissions");
+      }
+      setPermissionCatalogue(data.permissions || []);
+      setEffectivePermissions(Array.isArray(data.effectivePermissions) ? data.effectivePermissions : null);
+    } catch (err) {
+      setCatalogueError(
+        err instanceof Error ? err.message : "Failed to load permissions",
+      );
+    } finally {
+      setCatalogueLoading(false);
+    }
+  };
+
+  const refreshRoles = async () => {
+    try {
+      const response = await fetch(`/api/organizations/${organizationId}/roles`);
+      if (response.ok) {
+        const data = await response.json();
+        setRoles(data.roles || []);
+        setCanManageRoles(Boolean(data.canManageRoles));
+        // Server order is authoritative after an external change (e.g.
+        // role creation); any unsaved reorder draft is dropped.
+        setDraftRoles(null);
+      }
+    } catch {
+      // Best-effort refresh; the create handler already reported its result.
+    }
+  };
+
+  const moveRole = (roleId: string, direction: -1 | 1) => {
+    if (savingRoleOrder) {
+      return;
+    }
+    const base = displayedRoles;
+    const index = base.findIndex((role) => role.role_id === roleId);
+    const targetIndex = index + direction;
+    if (index === -1 || targetIndex < 0 || targetIndex >= base.length) {
+      return;
+    }
+    if (!isRoleMovable(base[index]) || !isRoleMovable(base[targetIndex])) {
+      return;
+    }
+    const next = [...base];
+    [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+    // Moving back to the server order clears the unsaved-changes state.
+    const backToServerOrder = next.every(
+      (role, i) => role.role_id === serverDisplayRoles[i]?.role_id,
+    );
+    setDraftRoles(backToServerOrder ? null : next);
+  };
+
+  const clearDragState = () => {
+    setDraggedRoleId(null);
+    setDropTarget(null);
+  };
+
+  const handleRoleDragStart = (e: React.DragEvent, roleId: string) => {
+    e.dataTransfer.setData("text/plain", roleId);
+    e.dataTransfer.effectAllowed = "move";
+    // Drag a ghost of the whole row, grabbed at the handle: the offset
+    // must be the pointer's position within the row, otherwise the
+    // full-width ghost renders off-screen from the right-hand grip.
+    const row = (e.currentTarget as HTMLElement).closest("tr");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      e.dataTransfer.setDragImage(row, e.clientX - rect.left, e.clientY - rect.top);
+    }
+    setDraggedRoleId(roleId);
+  };
+
+  const dropPlacementForEvent = (e: React.DragEvent): DropPlacement => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+  };
+
+  const handleRoleDragOver = (e: React.DragEvent, role: Role) => {
+    if (!draggedRoleId || savingRoleOrder) {
+      return;
+    }
+    if (role.role_id === draggedRoleId || !isRoleMovable(role)) {
+      if (dropTarget) {
+        setDropTarget(null);
+      }
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const placement = dropPlacementForEvent(e);
+    setDropTarget((prev) =>
+      prev?.roleId === role.role_id && prev.placement === placement
+        ? prev
+        : { roleId: role.role_id, placement },
+    );
+  };
+
+  const handleRoleDragLeave = (e: React.DragEvent, role: Role) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      return;
+    }
+    if (dropTarget?.roleId === role.role_id) {
+      setDropTarget(null);
+    }
+  };
+
+  const handleRoleDrop = (e: React.DragEvent, role: Role) => {
+    e.preventDefault();
+    const draggedId = draggedRoleId;
+    const placement =
+      dropTarget?.roleId === role.role_id ? dropTarget.placement : dropPlacementForEvent(e);
+    clearDragState();
+    if (!draggedId || savingRoleOrder) {
+      return;
+    }
+    const next = moveRoleTo(displayedRoles, draggedId, role.role_id, placement, isRoleMovable);
+    if (!next) {
+      return;
+    }
+    const backToServerOrder = next.every(
+      (r, i) => r.role_id === serverDisplayRoles[i]?.role_id,
+    );
+    setDraftRoles(backToServerOrder ? null : next);
+  };
+
+  const handleSaveRoleOrder = async () => {
+    if (!roleOrderDirty || savingRoleOrder) {
+      return;
+    }
+    // The service expects lowest-first; the display is highest-first.
+    const roleIds = [...movableRolesInOrder].reverse().map((role) => role.role_id);
+    setSavingRoleOrder(true);
+    try {
+      const response = await fetch(`/api/organizations/${organizationId}/roles/reorder`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role_ids: roleIds }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.details || data?.error || "Failed to save role order");
+      }
+      setRoles(data.roles || []);
+      setDraftRoles(null);
+      add({ title: "Success", description: "Role order saved", type: "success" });
+    } catch (err) {
+      add({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to save role order",
+        type: "error",
+      });
+    } finally {
+      setSavingRoleOrder(false);
+    }
+  };
+
+  const handleDiscardRoleOrder = () => {
+    setDraftRoles(null);
+    clearDragState();
+  };
+
+  const openCreateRole = () => {
+    setCreateRoleOpen(true);
+    void loadPermissionCatalogue();
+  };
+
+  const closeCreateRole = () => {
+    setCreateRoleOpen(false);
+    setNewRoleName("");
+    setNewRolePermissions([]);
+    setRoleNameServerError(null);
+  };
+
+  const handleNewRoleNameChange = (value: string) => {
+    setRoleNameServerError(null);
+    setNewRoleName(value);
+  };
+
+  // New roles start at the lowest hierarchy, directly above @everyone.
+  // The service assigns the lowest free slot, which may not be the very
+  // bottom when lower slots are occupied, so after creation we reorder
+  // the manageable segment with the new role first (lowest).
+  const placeNewRoleAtLowestPosition = async (createdRole: Role | undefined, displayName: string) => {
+    try {
+      await refreshRoles();
+      add({ title: "Success", description: `Role "${displayName}" created`, type: "success" });
+    } catch {
+      add({
+        title: "Role created",
+        description: "The role was created, but failed to refresh the role list.",
+        type: "info",
+      });
+    }
+  };
+
+  const togglePermission = (code: string, checked: boolean) => {
+    setNewRolePermissions((current) =>
+      checked
+        ? current.includes(code)
+          ? current
+          : [...current, code]
+        : current.filter((selected) => selected !== code),
+    );
+  };
+
+  const toggleEditPermission = (code: string, checked: boolean) => {
+    setEditRolePermissions((current) =>
+      checked
+        ? current.includes(code)
+          ? current
+          : [...current, code]
+        : current.filter((selected) => selected !== code),
+    );
+  };
+
+  const setEditGroupPermissions = (codes: string[], select: boolean) => {
+    setEditRolePermissions((current) =>
+      select
+        ? [...new Set([...current, ...codes])]
+        : current.filter((code) => !codes.includes(code)),
+    );
+  };
+
+  const openEditRole = (role: Role) => {
+    setEditTargetRole(role);
+    setEditRoleName(role.name);
+    setEditRolePermissions([...role.permissions]);
+    setEditRoleNameServerError(null);
+    void loadPermissionCatalogue();
+  };
+
+  const closeEditRole = () => {
+    setEditTargetRole(null);
+    setEditRoleNameServerError(null);
+  };
+
+  const handleEditRoleNameChange = (value: string) => {
+    setEditRoleNameServerError(null);
+    setEditRoleName(value);
+  };
+
+  const handleSaveEditRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = editTargetRole;
+    if (!target || savingEditRole || editUnchanged) {
+      return;
+    }
+    const name = editRoleName.trim();
+    if (!target.is_everyone && !name) {
+      return;
+    }
+    if (editNameTakenBy) {
+      setEditRoleNameServerError(
+        `A role named "${editNameTakenBy}" already exists. Choose a different name.`,
+      );
+      return;
+    }
+    setSavingEditRole(true);
+    try {
+      const response = await fetch(
+        `/api/organizations/${organizationId}/roles/${target.role_id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(target.is_everyone ? {} : { name }),
+            permissions: editRolePermissions,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 409 || data?.code === "ROLE_NAME_EXISTS") {
+          setEditRoleNameServerError(
+            data?.error || `A role named "${name}" already exists. Choose a different name.`,
+          );
+          return;
+        }
+        throw new Error(data?.details || data?.error || "Failed to update role");
+      }
+      const updated = data.role as Role;
+      setRoles((current) => current.map((role) => (role.role_id === updated.role_id ? updated : role)));
+      setDraftRoles((current) =>
+        current ? current.map((role) => (role.role_id === updated.role_id ? updated : role)) : current,
+      );
+      add({ title: "Success", description: `Role "${updated.name}" updated`, type: "success" });
+      closeEditRole();
+    } catch (err) {
+      add({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to update role",
+        type: "error",
+      });
+    } finally {
+      setSavingEditRole(false);
+    }
+  };
+
+  const openDeleteRole = (role: Role) => {
+    setDeleteTargetRole(role);
+  };
+
+  const closeDeleteRole = () => {
+    setDeleteTargetRole(null);
+  };
+
+  const handleDeleteRole = async () => {
+    const target = deleteTargetRole;
+    if (!target || deletingRole) {
+      return;
+    }
+    setDeletingRole(true);
+    try {
+      const response = await fetch(
+        `/api/organizations/${organizationId}/roles/${target.role_id}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.details || data?.error || "Failed to delete role");
+      }
+      setRoles((current) => current.filter((role) => role.role_id !== target.role_id));
+      setDraftRoles((current) =>
+        current ? current.filter((role) => role.role_id !== target.role_id) : current,
+      );
+      add({ title: "Success", description: `Role "${target.name}" deleted`, type: "success" });
+      closeDeleteRole();
+    } catch (err) {
+      add({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to delete role",
+        type: "error",
+      });
+    } finally {
+      setDeletingRole(false);
+    }
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newRoleName.trim();
+    if (!name || creatingRole) {
+      return;
+    }
+    if (newRoleNameTakenBy) {
+      setRoleNameServerError(
+        `A role named "${newRoleNameTakenBy}" already exists. Choose a different name.`,
+      );
+      return;
+    }
+    setCreatingRole(true);
+    try {
+      const response = await fetch(`/api/organizations/${organizationId}/roles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, permissions: newRolePermissions }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 409 || data?.code === "ROLE_NAME_EXISTS") {
+          // Shown inline under the Name field by the dialog; no toast.
+          setRoleNameServerError(
+            data?.error || `A role named "${name}" already exists. Choose a different name.`,
+          );
+          return;
+        }
+        throw new Error(data?.details || data?.error || "Failed to create role");
+      }
+      const createdRole = data.role as Role | undefined;
+      closeCreateRole();
+      await placeNewRoleAtLowestPosition(createdRole, name);
+    } catch (err) {
+      add({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to create role",
+        type: "error",
+      });
+    } finally {
+      setCreatingRole(false);
+    }
+  };
+
   const selectedEntity =
     entities.find((entity) => entity.name === entityParam) ?? null;
 
-  const filteredMembers = members.filter((member) =>
-    (member.name ?? "").toLowerCase().includes(memberQuery.trim().toLowerCase()),
-  );
-  const sortedMembers = [...filteredMembers].sort((a, b) => {
-    switch (memberSort) {
-      case "joined-asc":
-        return joinedTime(a) - joinedTime(b);
-      case "name-asc":
-        return (a.name ?? "").localeCompare(b.name ?? "");
-      case "name-desc":
-        return (b.name ?? "").localeCompare(a.name ?? "");
-      default:
-        return joinedTime(b) - joinedTime(a);
-    }
-  });
-  const totalMemberPages = Math.max(1, Math.ceil(sortedMembers.length / MEMBER_PAGE_SIZE));
-  const currentMemberPage = Math.min(memberPage, totalMemberPages);
-  const pagedMembers = sortedMembers.slice(
-    (currentMemberPage - 1) * MEMBER_PAGE_SIZE,
-    currentMemberPage * MEMBER_PAGE_SIZE,
-  );
+  const isPermissionUnavailable = (code: string) =>
+    effectivePermissions !== null && !effectivePermissions.includes(code);
+  const grantablePermissionCodes = (permissionCatalogue ?? [])
+    .filter((entry) => !isPermissionUnavailable(entry.code))
+    .map((entry) => entry.code);
+  const administratorPresetActive =
+    grantablePermissionCodes.length > 0 &&
+    grantablePermissionCodes.every((code) => newRolePermissions.includes(code));
+
+  const toggleAdministratorPreset = () => {
+    setNewRolePermissions(administratorPresetActive ? [] : grantablePermissionCodes);
+  };
+
+  const editAdministratorPresetActive =
+    grantablePermissionCodes.length > 0 &&
+    grantablePermissionCodes.every((code) => editRolePermissions.includes(code));
+  const toggleEditAdministratorPreset = () => {
+    // Preserve permissions the editor doesn't hold but the role already
+    // has; the preset only adds everything grantable.
+    setEditRolePermissions((current) =>
+      editAdministratorPresetActive
+        ? []
+        : [...new Set([...current, ...grantablePermissionCodes])],
+    );
+  };
+
+  const setGroupPermissions = (codes: string[], select: boolean) => {
+    setNewRolePermissions((current) => {
+      if (select) {
+        return [...new Set([...current, ...codes])];
+      }
+      return current.filter((code) => !codes.includes(code));
+    });
+  };
 
   if (loading) {
     return (
@@ -567,792 +944,199 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
           )}
 
           {activeSection === "members" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Members</h2>
-                <Button disabled>Invite Member</Button>
-              </div>
-              {members.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Users />
-                    </EmptyMedia>
-                    <EmptyTitle>No members yet</EmptyTitle>
-                    <EmptyDescription>Invite people to join this organization.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <InputGroup className="w-full sm:max-w-xs">
-                      <InputGroupAddon>
-                        <Search />
-                      </InputGroupAddon>
-                      <InputGroupInput
-                        placeholder="Filter by name…"
-                        aria-label="Filter members by name"
-                        value={memberQuery}
-                        onChange={(e) => {
-                          setMemberQuery(e.target.value);
-                          setMemberPage(1);
-                        }}
-                      />
-                    </InputGroup>
-                    <Select
-                      value={memberSort}
-                      onValueChange={(value) => {
-                        if (value) {
-                          setMemberSort(value as MemberSort);
-                          setMemberPage(1);
-                        }
-                      }}
-                    >
-                      <SelectTrigger aria-label="Sort members" className="w-48">
-                        <SelectValue placeholder="Sort by" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {MEMBER_SORT_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {pagedMembers.length === 0 ? (
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <Users />
-                        </EmptyMedia>
-                        <EmptyTitle>No members match</EmptyTitle>
-                        <EmptyDescription>
-                          No member name matches “{memberQuery.trim()}”.
-                        </EmptyDescription>
-                      </EmptyHeader>
-                      <EmptyContent>
-                        <Button
-                          variant="outline"
-                          onClick={() => {
-                            setMemberQuery("");
-                            setMemberPage(1);
-                          }}
-                        >
-                          Clear filter
-                        </Button>
-                      </EmptyContent>
-                    </Empty>
-                  ) : (
-                    <>
-                      <Card>
-                        <CardContent>
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Name</TableHead>
-                                <TableHead>Joined</TableHead>
-                                <TableHead className="text-right">
-                                  <span className="sr-only">Actions</span>
-                                </TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {pagedMembers.map((member) => (
-                                <TableRow key={member.internal_id}>
-                                  <TableCell>
-                                    <div className="flex items-center gap-3">
-                                      <Avatar className="h-8 w-8">
-                                        {member.avatar_url ? (
-                                          <AvatarImage src={member.avatar_url} alt={member.name ?? ""} />
-                                        ) : null}
-                                        <AvatarFallback>
-                                          {(member.name?.charAt(0) ?? "?").toUpperCase()}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                      <div>
-                                        <p className="font-medium">{member.name || "Unknown user"}</p>
-                                        <div className="flex flex-wrap gap-1">
-                                          {member.roles.map((role) => (
-                                            <Badge key={role.role_id} variant="secondary">{role.name}</Badge>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </TableCell>
-                                  <TableCell className="text-sm text-muted-foreground">
-                                    {member.joined_at ? (
-                                      <>
-                                        {new Date(member.joined_at).toLocaleDateString()}{" "}
-                                        <span>({formatJoinAge(member.joined_at)})</span>
-                                      </>
-                                    ) : (
-                                      "Unknown"
-                                    )}
-                                  </TableCell>
-                                  <TableCell className="text-right">
-                                    {canManageMembers && (
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger>
-                                          <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            aria-label={`Settings for ${member.name || "member"}`}
-                                          >
-                                            <SettingsIcon className="size-4" />
-                                          </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                          <DropdownMenuItem
-                                            disabled={!canAssignRoles}
-                                            onClick={() => void openEditRoles(member)}
-                                          >
-                                            Edit roles
-                                          </DropdownMenuItem>
-                                          <DropdownMenuItem
-                                            disabled={member.internal_id === currentUserId}
-                                            className="text-destructive"
-                                            onClick={() => setKickTarget(member)}
-                                          >
-                                            Kick
-                                          </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </CardContent>
-                      </Card>
-
-                      <div className="flex flex-wrap items-center justify-between gap-4">
-                        <p className="text-sm text-muted-foreground">
-                          Showing {(currentMemberPage - 1) * MEMBER_PAGE_SIZE + 1}–
-                          {Math.min(currentMemberPage * MEMBER_PAGE_SIZE, sortedMembers.length)} of{" "}
-                          {sortedMembers.length}
-                        </p>
-                        <Pagination>
-                          <PaginationContent>
-                            <PaginationItem>
-                              <PaginationPrevious
-                                href="#"
-                                aria-disabled={currentMemberPage === 1}
-                                className={currentMemberPage === 1 ? "pointer-events-none opacity-50" : ""}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  if (currentMemberPage > 1) {
-                                    setMemberPage(currentMemberPage - 1);
-                                  }
-                                }}
-                              />
-                            </PaginationItem>
-                            {Array.from({ length: totalMemberPages }, (_, i) => i + 1).map((page) => (
-                              <PaginationItem key={page}>
-                                <PaginationLink
-                                  href="#"
-                                  isActive={page === currentMemberPage}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    setMemberPage(page);
-                                  }}
-                                >
-                                  {page}
-                                </PaginationLink>
-                              </PaginationItem>
-                            ))}
-                            <PaginationItem>
-                              <PaginationNext
-                                href="#"
-                                aria-disabled={currentMemberPage === totalMemberPages}
-                                className={currentMemberPage === totalMemberPages ? "pointer-events-none opacity-50" : ""}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  if (currentMemberPage < totalMemberPages) {
-                                    setMemberPage(currentMemberPage + 1);
-                                  }
-                                }}
-                              />
-                            </PaginationItem>
-                          </PaginationContent>
-                        </Pagination>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
+            <MembersTable
+              members={members}
+              canManageMembers={canManageMembers}
+              canAssignRoles={canAssignRoles}
+              currentUserId={currentUserId}
+              organizationId={organizationId}
+              onEditRoles={openEditRoles}
+              onKick={(member) => setKickTarget(member)}
+            />
           )}
 
           {activeSection === "roles" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Roles</h2>
-                <Button onClick={() => setCreateRoleOpen(true)}>
-                  <Plus className="size-4" />
-                  Create role
-                </Button>
-              </div>
-              {roles.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <KeyRound />
-                    </EmptyMedia>
-                    <EmptyTitle>No roles yet</EmptyTitle>
-                    <EmptyDescription>Roles define what members can do in this organization.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <Card>
-                  <CardContent>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Name</TableHead>
-                          <TableHead>Position</TableHead>
-                          <TableHead>Permissions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {roles.map((role) => (
-                          <TableRow key={role.role_id}>
-                            <TableCell>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium">{role.name}</span>
-                                {role.is_everyone && <Badge variant="secondary">@everyone</Badge>}
-                                {role.permissions.includes("*") && <Badge>Owner</Badge>}
-                              </div>
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">{role.position}</TableCell>
-                            <TableCell>
-                              <div className="flex flex-wrap gap-1">
-                                {role.permissions.map((code) => (
-                                  <Badge key={code} variant="outline">
-                                    {code === "*" ? "All permissions" : code}
-                                  </Badge>
-                                ))}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
+            <RolesTable
+              roles={roles}
+              displayedRoles={displayedRoles}
+              serverDisplayRoles={serverDisplayRoles}
+              draftRoles={draftRoles}
+              canManageRoles={canManageRoles}
+              isRoleMovable={isRoleMovable}
+              isRoleEditable={isRoleEditable}
+              showActionsColumn={showActionsColumn}
+              showReorderColumn={showReorderColumn}
+              showEditColumn={showEditColumn}
+              permissionCatalogue={permissionCatalogue}
+              roleOrderDirty={roleOrderDirty}
+              savingRoleOrder={savingRoleOrder}
+              draggedRoleId={draggedRoleId}
+              dropTarget={dropTarget}
+              onCreateRole={openCreateRole}
+              onEditRole={openEditRole}
+              onDeleteRole={openDeleteRole}
+              onSaveRoleOrder={handleSaveRoleOrder}
+              onDiscardRoleOrder={handleDiscardRoleOrder}
+              onDragStart={handleRoleDragStart}
+              onDragOver={handleRoleDragOver}
+              onDragLeave={handleRoleDragLeave}
+              onDrop={handleRoleDrop}
+              onMoveRole={moveRole}
+              onClearDragState={clearDragState}
+            />
           )}
 
           {activeSection === "invitations" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Invitations</h2>
-                <Button onClick={() => setInviteOpen(true)}>
-                  <Plus className="size-4" />
-                  Invite Member
-                </Button>
-              </div>
-              {invitations.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Mail />
-                    </EmptyMedia>
-                    <EmptyTitle>No invitations</EmptyTitle>
-                    <EmptyDescription>Invite people to join this organization.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <Card>
-                  <CardContent>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Email</TableHead>
-                          <TableHead>Roles</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead>Expires</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {invitations.map((inv) => (
-                          <TableRow key={inv.invitation_id}>
-                            <TableCell className="font-mono text-sm">{inv.invited_internal_id || "Pending email"}</TableCell>
-                            <TableCell>
-                              <div className="flex flex-wrap gap-1">
-                                {inv.roles.map((role) => (
-                                  <Badge key={role.role_id} variant="secondary">{role.name}</Badge>
-                                ))}
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={inv.status === "pending" ? "default" : inv.status === "accepted" ? "default" : "secondary"}>
-                                {inv.status}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {inv.expires_at ? new Date(inv.expires_at).toLocaleDateString() : "Unknown"}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <DropdownMenu>
-                                <DropdownMenuTrigger>
-                                  <Button variant="ghost" size="icon" aria-label="Invitation actions">
-                                    <AlertCircle className="size-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  <DropdownMenuItem className="text-destructive">Revoke</DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
+            <InvitationsTable invitations={invitations} onInvite={() => setInviteOpen(true)} />
           )}
 
           {activeSection === "entities" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold">Entities</h2>
-                <Button onClick={() => setCreateEntityOpen(true)}>
-                  <Plus className="size-4" />
-                  Create entity
-                </Button>
-              </div>
-              {selectedEntity ? (
-                <div className="space-y-4">
-                  <Link
-                    href={`/organizations/${organizationId}?section=entities`}
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  >
-                    <ChevronLeft className="size-4" />
-                    All entities
-                  </Link>
-                  <Card>
-                    <CardHeader>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle>{selectedEntity.display_name}</CardTitle>
-                        {selectedEntity.is_default && <Badge variant="secondary">Default</Badge>}
-                        <Badge variant="outline">{selectedEntity.name}</Badge>
-                      </div>
-                      <CardDescription>
-                        {selectedEntity.description || "No description"}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <h3 className="font-medium">Fields</h3>
-                      {selectedEntity.fields.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No fields defined yet.</p>
-                      ) : (
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Field</TableHead>
-                              <TableHead>Type</TableHead>
-                              <TableHead>Flags</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {selectedEntity.fields.map((field) => (
-                              <TableRow key={field.id}>
-                                <TableCell>
-                                  <p className="font-medium">{field.display_name}</p>
-                                  <p className="text-xs text-muted-foreground">{field.name}</p>
-                                </TableCell>
-                                <TableCell>
-                                  <Badge variant="secondary">{field.field_type}</Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex flex-wrap gap-1">
-                                    {field.is_required && <Badge>Required</Badge>}
-                                    {field.is_unique && <Badge variant="outline">Unique</Badge>}
-                                    {field.is_sensitive && <Badge variant="outline">Sensitive</Badge>}
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      )}
-                      <p className="text-sm text-muted-foreground">
-                        Entity editor coming soon — fields are read-only from the entity service for now.
-                      </p>
-                    </CardContent>
-                  </Card>
-                </div>
-              ) : entities.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Database />
-                    </EmptyMedia>
-                    <EmptyTitle>No entities yet</EmptyTitle>
-                    <EmptyDescription>
-                      Create your first entity to start structuring this organization&apos;s data.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {entities.map((entity) => (
-                    <Card key={entity.id}>
-                      <CardHeader>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <CardTitle className="text-lg">{entity.display_name}</CardTitle>
-                          {entity.is_default && <Badge variant="secondary">Default</Badge>}
-                        </div>
-                        <CardDescription>{entity.description || "No description"}</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-sm text-muted-foreground">
-                          {entity.fields.length} field{entity.fields.length === 1 ? "" : "s"}
-                        </p>
-                      </CardContent>
-                      <CardFooter className="justify-end">
-                        <Link
-                          href={`/organizations/${organizationId}?section=entities&entity=${entity.name}`}
-                          className={buttonVariants({ variant: "outline", size: "sm" })}
-                        >
-                          Open
-                        </Link>
-                      </CardFooter>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
+            <EntitiesView
+              entities={entities}
+              selectedEntity={selectedEntity}
+              organizationId={organizationId}
+              onCreateEntity={() => setCreateEntityOpen(true)}
+            />
           )}
 
           {activeSection === "settings" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Organization Settings</CardTitle>
-                <CardDescription>Manage organization name, slug, and status</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <FieldGroup>
-                  <Field>
-                    <FieldLabel htmlFor="org-name">Name</FieldLabel>
-                    <Input id="org-name" defaultValue={organization?.name} disabled />
-                    <FieldDescription>Editing coming soon</FieldDescription>
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="org-slug">Slug</FieldLabel>
-                    <Input id="org-slug" defaultValue={organization?.slug} disabled />
-                    <FieldDescription>Editing coming soon</FieldDescription>
-                  </Field>
-                  <Field>
-                    <FieldLabel>Status</FieldLabel>
-                    <div className="flex gap-2">
-                      <Badge variant={organization?.status === "active" ? "default" : "secondary"}>
-                        {organization?.status}
-                      </Badge>
-                      <Button variant="outline" disabled>Change Status</Button>
-                    </div>
-                  </Field>
-                </FieldGroup>
-                <div className="pt-4 border-t mt-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="font-medium">Danger Zone</h4>
-                      <p className="text-sm text-muted-foreground">Permanently delete this organization and all its data.</p>
-                    </div>
-                    <Button variant="destructive" disabled>
-                      <Trash2 className="size-4" />
-                      Delete Organization
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <OrganizationSettings organization={organization} />
           )}
 
-          <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>Invite Member</DialogTitle>
-                <DialogDescription>Send an invitation to join this organization</DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleInvite}>
-                <FieldGroup>
-                  <Field>
-                    <FieldLabel htmlFor="invite-email">Email</FieldLabel>
-                    <Input
-                      id="invite-email"
-                      type="email"
-                      placeholder="member@example.com"
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      required
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel>Roles</FieldLabel>
-                    <div className="flex flex-wrap gap-2">
-                      {roles.map((role) => (
-                        <div key={role.role_id} className="flex items-center gap-2">
-                          <Checkbox
-                            id={`invite-role-${role.role_id}`}
-                            checked={inviteRoleIds.includes(role.role_id)}
-                            onCheckedChange={(checked) =>
-                              setInviteRoleIds(
-                                checked
-                                  ? [...inviteRoleIds, role.role_id]
-                                  : inviteRoleIds.filter((id) => id !== role.role_id),
-                              )
-                            }
-                          />
-                          <Label htmlFor={`invite-role-${role.role_id}`}>{role.name}</Label>
-                        </div>
-                      ))}
-                    </div>
-                  </Field>
-                </FieldGroup>
-                <DialogFooter className="mt-4">
-                  <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit">
-                    <Plus className="size-4" />
-                    Send Invitation
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <InviteDialog
+            open={inviteOpen}
+            allRoles={roles}
+            inviteEmail={inviteEmail}
+            inviteRoleIds={inviteRoleIds}
+            saving={false}
+            onOpenChange={setInviteOpen}
+            onEmailChange={setInviteEmail}
+            onRoleToggle={(roleId) =>
+              setInviteRoleIds((current) =>
+                current.includes(roleId)
+                  ? current.filter((id) => id !== roleId)
+                  : [...current, roleId],
+              )
+            }
+            onSubmit={handleInvite}
+          />
 
-      <Dialog open={createRoleOpen} onOpenChange={setCreateRoleOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create role</DialogTitle>
-            <DialogDescription>
-              Role creation is coming soon — this panel is a placeholder.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setCreateRoleOpen(false);
-              setNewRoleName("");
-              setNewRolePermissions([]);
-              add({
-                title: "Coming soon",
-                description: "Role creation is not available yet — this panel is a placeholder.",
-                type: "info",
-              });
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="new-role-name">Name</FieldLabel>
-                <Input
-                  id="new-role-name"
-                  placeholder="e.g. Support"
-                  value={newRoleName}
-                  onChange={(e) => setNewRoleName(e.target.value)}
-                  required
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Permissions</FieldLabel>
-                <div className="flex flex-wrap gap-2">
-                  {ROLE_PERMISSION_OPTIONS.map((permission) => (
-                    <div key={permission} className="flex items-center gap-2">
-                      <Checkbox
-                        id={`new-role-perm-${permission}`}
-                        checked={newRolePermissions.includes(permission)}
-                        onCheckedChange={(checked) =>
-                          setNewRolePermissions(
-                            checked
-                              ? [...newRolePermissions, permission]
-                              : newRolePermissions.filter((p) => p !== permission),
-                          )
-                        }
-                      />
-                      <Label htmlFor={`new-role-perm-${permission}`} className="font-mono text-xs">
-                        {permission}
-                      </Label>
-                    </div>
-                  ))}
-                </div>
-              </Field>
-            </FieldGroup>
-            <DialogFooter className="mt-4">
-              <Button type="button" variant="outline" onClick={() => setCreateRoleOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">
-                <Plus className="size-4" />
-                Create role
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {activeSection === "roles" && roleOrderDirty && (
+        <RoleOrderSaveBar
+          saving={savingRoleOrder}
+          onSave={() => void handleSaveRoleOrder()}
+          onDiscard={handleDiscardRoleOrder}
+        />
+      )}
 
-      <Dialog open={createEntityOpen} onOpenChange={setCreateEntityOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create entity</DialogTitle>
-            <DialogDescription>
-              Entity creation is coming soon — this panel is a placeholder.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setCreateEntityOpen(false);
-              setNewEntityName("");
-              setNewEntityDisplayName("");
-              add({
-                title: "Coming soon",
-                description: "Entity creation is not available yet — this panel is a placeholder.",
-                type: "info",
-              });
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="new-entity-name">Name (slug)</FieldLabel>
-                <Input
-                  id="new-entity-name"
-                  placeholder="e.g. invoice"
-                  value={newEntityName}
-                  onChange={(e) =>
-                    setNewEntityName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
-                  }
-                  required
-                />
-                <FieldDescription>Lowercase letters, digits, and underscores. Unique per organization.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="new-entity-display-name">Display name (optional)</FieldLabel>
-                <Input
-                  id="new-entity-display-name"
-                  placeholder="Invoice"
-                  value={newEntityDisplayName}
-                  onChange={(e) => setNewEntityDisplayName(e.target.value)}
-                />
-              </Field>
-            </FieldGroup>
-            <DialogFooter className="mt-4">
-              <Button type="button" variant="outline" onClick={() => setCreateEntityOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">
-                <Plus className="size-4" />
-                Create entity
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <EditRoleDialog
+        open={editTargetRole !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeEditRole();
+          }
+        }}
+        roleName={editTargetRole?.name ?? null}
+        nameLocked={editTargetRole?.is_everyone ?? false}
+        name={editRoleName}
+        onNameChange={handleEditRoleNameChange}
+        nameTakenBy={editNameTakenBy}
+        nameServerError={editRoleNameServerError}
+        selectedPermissions={editRolePermissions}
+        onTogglePermission={toggleEditPermission}
+        onSetGroupPermissions={setEditGroupPermissions}
+        catalogue={permissionCatalogue}
+        effectivePermissions={effectivePermissions}
+        catalogueLoading={catalogueLoading}
+        catalogueError={catalogueError}
+        onRetryCatalogue={() => void loadPermissionCatalogue(true)}
+        administratorPresetActive={editAdministratorPresetActive}
+        onToggleAdministratorPreset={toggleEditAdministratorPreset}
+        unchanged={editUnchanged}
+        saving={savingEditRole}
+        onSubmit={(e) => void handleSaveEditRole(e)}
+      />
 
-      <Dialog
+      <DeleteRoleDialog
+        open={deleteTargetRole !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeDeleteRole();
+          }
+        }}
+        role={deleteTargetRole}
+        deleting={deletingRole}
+        onDelete={() => void handleDeleteRole()}
+      />
+
+      <CreateRoleDialog
+        open={createRoleOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setCreateRoleOpen(true);
+          } else {
+            closeCreateRole();
+          }
+        }}
+        name={newRoleName}
+        onNameChange={handleNewRoleNameChange}
+        nameTakenBy={newRoleNameTakenBy}
+        nameServerError={roleNameServerError}
+        selectedPermissions={newRolePermissions}
+        onTogglePermission={togglePermission}
+        onSetGroupPermissions={setGroupPermissions}
+        catalogue={permissionCatalogue}
+        effectivePermissions={effectivePermissions}
+        catalogueLoading={catalogueLoading}
+        catalogueError={catalogueError}
+        onRetryCatalogue={() => void loadPermissionCatalogue(true)}
+        administratorPresetActive={administratorPresetActive}
+        onToggleAdministratorPreset={toggleAdministratorPreset}
+        creating={creatingRole}
+        onSubmit={(e) => void handleCreateRole(e)}
+      />
+
+      <CreateEntityDialog
+        open={createEntityOpen}
+        name={newEntityName}
+        displayName={newEntityDisplayName}
+        saving={false}
+        onOpenChange={setCreateEntityOpen}
+        onNameChange={setNewEntityName}
+        onDisplayNameChange={setNewEntityDisplayName}
+        onSubmit={() => {}}
+      />
+
+      <EditMemberRolesDialog
         open={editTarget !== null}
+        memberName={editTarget?.name ?? null}
+        allRoles={allRoles}
+        selectedRoleIds={selectedRoleIds}
+        canAssignRoles={canAssignRoles}
+        saving={savingRoles}
         onOpenChange={(open) => {
           if (!open && !savingRoles) {
             setEditTarget(null);
           }
         }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit roles</DialogTitle>
-            <DialogDescription>
-              Roles for {editTarget?.name || "this member"} in this organization.
-            </DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <FieldLabel>Roles</FieldLabel>
-              {rolesLoading ? (
-                <Skeleton className="h-20 w-full" />
-              ) : allRoles.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No roles available.</p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {allRoles.filter((role) => !role.is_everyone).map((role) => (
-                    <div key={role.role_id} className="flex items-center gap-2">
-                      <Checkbox
-                        id={`edit-role-${role.role_id}`}
-                        checked={selectedRoleIds.includes(role.role_id)}
-                        disabled={!canAssignRoles}
-                        onCheckedChange={(checked) =>
-                          setSelectedRoleIds(
-                            checked
-                              ? [...selectedRoleIds, role.role_id]
-                              : selectedRoleIds.filter((id) => id !== role.role_id),
-                          )
-                        }
-                      />
-                      <Label htmlFor={`edit-role-${role.role_id}`}>{role.name}</Label>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {!canAssignRoles && (
-                <FieldDescription>
-                  You don&apos;t have permission to assign roles in this organization.
-                </FieldDescription>
-              )}
-            </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={savingRoles}
-              onClick={() => setEditTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button onClick={() => void handleSaveRoles()} disabled={savingRoles || !canAssignRoles}>
-              {savingRoles ? "Saving…" : "Save roles"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onRoleToggle={(roleId) =>
+          setSelectedRoleIds((current) =>
+            current.includes(roleId)
+              ? current.filter((id) => id !== roleId)
+              : [...current, roleId],
+          )
+        }
+        onSave={() => void handleSaveRoles()}
+        onCancel={() => setEditTarget(null)}
+      />
 
-      <AlertDialog
+      <KickDialog
         open={kickTarget !== null}
-        onOpenChange={(open) => {
-          if (!open && !kicking) {
-            setKickTarget(null);
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Kick {kickTarget?.name || "this member"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              They will be removed from this organization and lose access to
-              its data. They can be invited again later.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={kicking}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => void handleKick()}
-              disabled={kicking}
-              className={buttonVariants({ variant: "destructive" })}
-            >
-              {kicking ? "Kicking…" : "Kick member"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        memberName={kickTarget?.name ?? null}
+        kicking={kicking}
+        onOpenChange={setKickTarget}
+        onKick={() => void handleKick()}
+      />
     </div>
   );
 }

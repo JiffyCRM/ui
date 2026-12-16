@@ -302,7 +302,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const organizationId = pathOrganizationId ?? pinnedOrganizationId;
 
   return (
-    <SidebarProvider>
+    // Organization pages get a fixed-height frame: the sidebars and the
+    // agent panel stay pinned to the viewport while only the center
+    // panel scrolls. Without a definite height the panel group grows
+    // with its content and the whole document scrolls instead.
+    <SidebarProvider className={organizationId ? "h-svh overflow-hidden" : undefined}>
       <Sidebar>
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1 text-lg font-semibold">
@@ -380,7 +384,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SidebarRail />
       </Sidebar>
 
-      <SidebarInset>
+      <SidebarInset className={organizationId ? "min-h-0" : undefined}>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />
@@ -401,11 +405,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         {organizationId ? (
           <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-            <ResizablePanel defaultSize="100%" minSize="40%">
-              <div className="h-full overflow-y-auto">{children}</div>
+            <ResizablePanel defaultSize="100%" minSize="40%" className="min-h-0">
+              <div className="h-full min-h-0 overflow-y-auto">{children}</div>
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel
+              className="min-h-0"
               panelRef={aiPanelRef}
               defaultSize={0}
               minSize="15%"
@@ -414,13 +419,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               collapsedSize={0}
               onResize={(size) => setAiPanelOpen(size.asPercentage > 0)}
             >
-              <div className="flex h-full flex-col border-l bg-background">
+              <div className="flex h-full min-h-0 flex-col border-l bg-background">
                 <div className="flex items-center gap-2 border-b px-4 py-3">
                   <Bot className="size-5" />
                   <span className="font-semibold">AI Agent</span>
                   <Badge variant="secondary">Coming soon</Badge>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4">
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
                   <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">

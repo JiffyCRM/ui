@@ -49,6 +49,22 @@ export type Role = {
   updated_at: string;
 };
 
+export type Permission = {
+  permission_id: string;
+  code: string;
+  description: string;
+};
+
+export type CreateRoleRequest = {
+  name: string;
+  permissions: string[];
+};
+
+export type UpdateRoleRequest = {
+  name?: string;
+  permissions?: string[];
+};
+
 export type CreateInvitationRequest = {
   organization_id: string;
   email: string;
@@ -170,6 +186,69 @@ type ListRolesMethod = (
   ) => void,
 ) => grpc.ClientUnaryCall;
 
+type ListPermissionsMethod = (
+  request: { organizationId: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: { permissions?: RawPermission[] },
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type CreateRoleMethod = (
+  request: { organizationId: string; name: string; permissions: string[] },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: RawRole,
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type UpdateRoleMethod = (
+  request: {
+    organizationId: string;
+    roleId: string;
+    name?: string;
+    permissions?: string[];
+    replacePermissions?: boolean;
+  },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: RawRole,
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type ReorderRolesMethod = (
+  request: { organizationId: string; roleIds: string[] },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: { roles?: RawRole[] },
+  ) => void,
+) => grpc.ClientUnaryCall;
+
+type DeleteRoleMethod = (
+  request: { organizationId: string; roleId: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (error: grpc.ServiceError | null) => void,
+) => grpc.ClientUnaryCall;
+
+type GetEffectivePermissionsMethod = (
+  request: { organizationId: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: (
+    error: grpc.ServiceError | null,
+    response?: { permissions?: string[] },
+  ) => void,
+) => grpc.ClientUnaryCall;
+
 type RoleAssignmentMethod = (
   request: { organizationId: string; internalId: string; roleIds: string[] },
   metadata: grpc.Metadata,
@@ -196,6 +275,12 @@ interface MembershipServiceClient extends grpc.Client {
   listMembers: ListMembersMethod;
   checkPermission: CheckPermissionMethod;
   listRoles: ListRolesMethod;
+  listPermissions: ListPermissionsMethod;
+  createRole: CreateRoleMethod;
+  getEffectivePermissions: GetEffectivePermissionsMethod;
+  reorderRoles: ReorderRolesMethod;
+  updateRole: UpdateRoleMethod;
+  deleteRole: DeleteRoleMethod;
   assignRoles: RoleAssignmentMethod;
   removeRoles: RoleAssignmentMethod;
   removeMember: RemoveMemberMethod;
@@ -252,6 +337,12 @@ interface RawRole {
   permissions?: string[];
   createdAt?: RawTimestamp;
   updatedAt?: RawTimestamp;
+}
+
+interface RawPermission {
+  permissionId?: string;
+  code?: string;
+  description?: string;
 }
 
 interface RawOrganization {
@@ -312,6 +403,14 @@ function mapRole(raw: RawRole): Role {
     permissions: raw.permissions ?? [],
     created_at: timestampToIso(raw.createdAt),
     updated_at: timestampToIso(raw.updatedAt),
+  };
+}
+
+function mapPermission(raw: RawPermission): Permission {
+  return {
+    permission_id: raw.permissionId ?? "",
+    code: raw.code ?? "",
+    description: raw.description ?? "",
   };
 }
 
@@ -619,6 +718,222 @@ export async function listRoles(userId: string, organizationId: string): Promise
           return;
         }
         resolve((raw.roles ?? []).map(mapRole));
+      },
+    );
+  });
+}
+
+/**
+ * List the full permission catalogue (code + description) from the
+ * membership service. The catalogue is global and seeded by migrations in
+ * the membership service, so new permission codes appear here automatically
+ * with no UI change. The `*` wildcard is excluded server-side.
+ */
+export async function listPermissions(
+  userId: string,
+  organizationId: string,
+): Promise<Permission[]> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.listPermissions(
+      { organizationId },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { permissions?: RawPermission[] } | undefined;
+        if (!raw) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve((raw.permissions ?? []).map(mapPermission));
+      },
+    );
+  });
+}
+
+/**
+ * Effective permission codes held by the caller in an organization.
+ * Used to disable catalogue entries the caller may not grant (the
+ * membership service rejects roles containing permissions the actor
+ * does not hold). Holders of the `*` wildcard receive every code.
+ */
+export async function getEffectivePermissions(
+  userId: string,
+  organizationId: string,
+): Promise<string[]> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.getEffectivePermissions(
+      { organizationId },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        resolve(response?.permissions ?? []);
+      },
+    );
+  });
+}
+
+/**
+ * Create a role. The membership service enforces org.roles.manage, role
+ * hierarchy (position defaults below the caller's highest role), and that
+ * every requested permission is held by the caller.
+ */
+export async function createRole(
+  userId: string,
+  organizationId: string,
+  input: CreateRoleRequest,
+): Promise<Role> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.createRole(
+      { organizationId, name: input.name, permissions: input.permissions },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as RawRole | undefined;
+        if (!raw?.roleId) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapRole(raw));
+      },
+    );
+  });
+}
+
+/**
+ * Persist a new role hierarchy order. `roleIds` must contain every role
+ * below the caller's highest role (excluding @everyone), lowest first;
+ * the membership service enforces org.roles.manage and renumbers those
+ * roles 1..N in the given order. Returns the full updated role list.
+ */
+export async function reorderRoles(
+  userId: string,
+  organizationId: string,
+  roleIds: string[],
+): Promise<Role[]> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.reorderRoles(
+      { organizationId, roleIds },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { roles?: RawRole[] } | undefined;
+        if (!raw) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve((raw.roles ?? []).map(mapRole));
+      },
+    );
+  });
+}
+
+/**
+ * Update a role's name and/or permission set. `permissions`, when given,
+ * replaces the role's set wholesale. The membership service enforces
+ * org.roles.manage and that the role sits below the caller's highest
+ * role; @everyone's name cannot be changed (omit `name` for it).
+ */
+export async function updateRole(
+  userId: string,
+  organizationId: string,
+  roleId: string,
+  input: UpdateRoleRequest,
+): Promise<Role> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.updateRole(
+      {
+        organizationId,
+        roleId,
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.permissions !== undefined
+          ? { permissions: input.permissions, replacePermissions: true }
+          : {}),
+      },
+      metadata,
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as RawRole | undefined;
+        if (!raw?.roleId) {
+          reject(new MembershipError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapRole(raw));
+      },
+    );
+  });
+}
+
+/**
+ * Delete a role. The membership service enforces org.roles.manage and
+ * that the role sits below the caller's highest role; @everyone and
+ * Owner cannot be deleted.
+ */
+export async function deleteRole(
+  userId: string,
+  organizationId: string,
+  roleId: string,
+): Promise<void> {
+  const membershipClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+  const metadata = new grpc.Metadata();
+  metadata.add("x-user-id", userId);
+
+  return new Promise((resolve, reject) => {
+    membershipClient.deleteRole(
+      { organizationId, roleId },
+      metadata,
+      { deadline },
+      (error) => {
+        if (error) {
+          reject(new MembershipError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        resolve();
       },
     );
   });

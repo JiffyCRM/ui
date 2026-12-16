@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/auth/providers.test.ts lib/auth/dev-env-warnings.test.ts"
+    "test": "tsx --test lib/auth/providers.test.ts lib/auth/dev-env-warnings.test.ts lib/permissions.test.ts lib/role-order.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
