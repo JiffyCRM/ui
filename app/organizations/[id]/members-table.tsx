@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search, Users, Settings as SettingsIcon } from "lucide-react";
-import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,13 +20,21 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Pagination } from "@/components/ui/pagination";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Table,
   TableBody,
   TableCell,
   TableHead,
+  TableHeader,
   TableRow,
 } from "@/components/ui/table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -101,6 +109,7 @@ export function MembersTable({
   onEditRoles,
   onKick,
 }: MembersTableProps) {
+  const router = useRouter();
   const [memberQuery, setMemberQuery] = useState("");
   const [memberSort, setMemberSort] = useState<"joined-desc" | "joined-asc" | "name-asc" | "name-desc">("joined-desc");
   const [memberPage, setMemberPage] = useState(1);
@@ -131,10 +140,8 @@ export function MembersTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Members</h2>
-        <Button asChild disabled>
-          <Link href={`/organizations/${organizationId}/members/invite`}>
-            Invite Member
-          </Link>
+        <Button onClick={() => router.push(`/organizations/${organizationId}/members/invite`)} disabled>
+          Invite Member
         </Button>
       </div>
       {members.length === 0 ? (
@@ -214,7 +221,7 @@ export function MembersTable({
               <Card>
                 <CardContent>
                   <Table>
-                    <TableHead>
+                    <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
                         <TableHead>Joined</TableHead>
@@ -222,7 +229,7 @@ export function MembersTable({
                           <span className="sr-only">Actions</span>
                         </TableHead>
                       </TableRow>
-                    </TableHead>
+                    </TableHeader>
                     <TableBody>
                       {pagedMembers.map((member) => (
                         <TableRow key={member.internal_id}>
@@ -259,14 +266,13 @@ export function MembersTable({
                           <TableCell className="text-right">
                             {canManageMembers && (
                               <DropdownMenu>
-                                <DropdownMenuTrigger>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
+                                <DropdownMenuTrigger asChild>
+                                  <div
+                                    className="inline-flex items-center justify-center rounded-lg p-1 hover:bg-muted transition-colors"
                                     aria-label={`Settings for ${member.name || "member"}`}
                                   >
                                     <SettingsIcon className="size-4" />
-                                  </Button>
+                                  </div>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem
@@ -292,12 +298,33 @@ export function MembersTable({
                   </Table>
                 </CardContent>
               </Card>
-              <Pagination
-                count={totalMemberPages}
-                page={currentMemberPage}
-                onPageChange={setMemberPage}
-                className="flex justify-center"
-              />
+              <Pagination className="flex justify-center">
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      disabled={currentMemberPage === 1}
+                      onClick={() => setMemberPage(currentMemberPage - 1)}
+                    />
+                  </PaginationItem>
+                  {Array.from({ length: totalMemberPages }, (_, i) => i + 1).map((page) => (
+                    <PaginationItem key={page}>
+                      <PaginationLink
+                        href="#"
+                        isActive={page === currentMemberPage}
+                        onClick={() => setMemberPage(page)}
+                      >
+                        {page}
+                      </PaginationLink>
+                    </PaginationItem>
+                  ))}
+                  <PaginationItem>
+                    <PaginationNext
+                      disabled={currentMemberPage === totalMemberPages}
+                      onClick={() => setMemberPage(currentMemberPage + 1)}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
             </>
           )}
         </>
