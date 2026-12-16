@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Building2, Mail, ShieldCheck, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,13 +43,31 @@ const features = [
   },
 ];
 
+// The agent bridge reads the rendered page, so its snapshot can only be
+// taken on the client. Sync it as an external store: subscribe to the
+// agent's change stream and cache the last snapshot so getSnapshot is
+// stable between changes (useSyncExternalStore requires that).
+function useAgentSnapshot(): AgentComponent[] | null {
+  const cache = useRef<AgentComponent[] | null>(null);
+
+  const subscribe = useCallback((onStoreChange: () => void) => {
+    return agent.subscribe(() => {
+      cache.current = null;
+      onStoreChange();
+    });
+  }, []);
+
+  const getSnapshot = useCallback(() => {
+    cache.current ??= agent.snapshot();
+    return cache.current;
+  }, []);
+
+  return useSyncExternalStore(subscribe, getSnapshot, () => null);
+}
+
 export function HomeClient() {
   // Read the agent content from the page using the Vercel UI SDK.
-  const [snapshot, setSnapshot] = useState<AgentComponent[] | null>(null);
-
-  useEffect(() => {
-    setSnapshot(agent.snapshot());
-  }, []);
+  const snapshot = useAgentSnapshot();
 
   return (
     <div className="min-h-screen bg-background">

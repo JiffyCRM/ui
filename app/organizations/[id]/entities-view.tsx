@@ -2,9 +2,16 @@
 
 import Link from "next/link";
 
-import { Plus, ChevronLeft, Database } from "lucide-react";
+import { Plus, ChevronLeft, Database, MoreVertical, Pencil, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -48,6 +55,10 @@ interface EntitiesViewProps {
   selectedEntity: EntityWithFields | null;
   organizationId: string;
   onCreateEntity: () => void;
+  canDeleteEntities: boolean;
+  onDeleteEntity: (entity: EntityWithFields) => void;
+  canUpdateEntities: boolean;
+  onEditEntity: (entity: EntityWithFields) => void;
 }
 
 export function EntitiesView({
@@ -55,6 +66,10 @@ export function EntitiesView({
   selectedEntity,
   organizationId,
   onCreateEntity,
+  canDeleteEntities,
+  onDeleteEntity,
+  canUpdateEntities,
+  onEditEntity,
 }: EntitiesViewProps) {
   return (
     <div className="space-y-4">
@@ -76,14 +91,28 @@ export function EntitiesView({
           </Link>
           <Card>
             <CardHeader>
-              <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="text-lg">{selectedEntity.display_name}</CardTitle>
-                {selectedEntity.is_default && <Badge variant="secondary">Default</Badge>}
-                <Badge variant="outline">{selectedEntity.name}</Badge>
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-lg">{selectedEntity.display_name}</CardTitle>
+                    {selectedEntity.is_default && <Badge variant="secondary">Default</Badge>}
+                    <Badge variant="outline">{selectedEntity.name}</Badge>
+                  </div>
+                  <CardDescription>
+                    {selectedEntity.description || "No description"}
+                  </CardDescription>
+                </div>
+                {canUpdateEntities && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onEditEntity(selectedEntity)}
+                  >
+                    <Pencil className="size-4" />
+                    Edit entity
+                  </Button>
+                )}
               </div>
-              <CardDescription>
-                {selectedEntity.description || "No description"}
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <h3 className="font-medium">Fields</h3>
@@ -120,9 +149,6 @@ export function EntitiesView({
                   </TableBody>
                 </Table>
               )}
-              <p className="text-sm text-muted-foreground">
-                Entity editor coming soon — fields are read-only from the entity service for now.
-              </p>
             </CardContent>
           </Card>
         </div>
@@ -154,13 +180,47 @@ export function EntitiesView({
                   {entity.fields.length} field{entity.fields.length === 1 ? "" : "s"}
                 </p>
               </CardContent>
-              <CardFooter className="justify-end">
-                <Link
-                  href={`/organizations/${organizationId}?section=entities&entity=${entity.name}`}
-                  className="inline-flex items-center gap-1 text-xs"
+              <CardFooter className="justify-between">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href={`/organizations/${organizationId}?section=entities&entity=${entity.name}`}
+                    />
+                  }
                 >
                   Open
-                </Link>
+                </Button>
+                {(canDeleteEntities || canUpdateEntities) && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      aria-label={`Actions for ${entity.display_name}`}
+                      className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                    >
+                      <MoreVertical className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {canDeleteEntities && (
+                        <DropdownMenuItem
+                          className="text-destructive"
+                          onClick={() => onDeleteEntity(entity)}
+                        >
+                          <Trash2 className="size-4" />
+                          Delete entity
+                        </DropdownMenuItem>
+                      )}
+                      {canDeleteEntities && canUpdateEntities && <DropdownMenuSeparator />}
+                      {canUpdateEntities && (
+                        <DropdownMenuItem onClick={() => onEditEntity(entity)}>
+                          <Pencil className="size-4" />
+                          Edit entity
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
               </CardFooter>
             </Card>
           ))}

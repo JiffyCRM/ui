@@ -1,18 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as crypto from "node:crypto";
-import { EmailSigner, createEmailSigner } from "./email-signer";
+import { createEmailSigner } from "./email-signer";
 
 // Generate a test Ed25519 key pair for signing tests.
 function generateTestKeyPair(): { privateKeyPem: string } {
-	const { privateKey } = crypto.generateKeyPairSync("ed25519", {
-		privateKeyEncoding: {
-			type: "pkcs8",
-			format: "pem",
-		},
-	});
+	const { privateKey } = crypto.generateKeyPairSync("ed25519");
 	return {
-		privateKeyPem: privateKey as string,
+		privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
 	};
 }
 
@@ -119,11 +114,10 @@ test("email-signer: rejects malformed PEM", () => {
 test("email-signer: rejects non-Ed25519 key", () => {
 	const { privateKey: rsaKey } = crypto.generateKeyPairSync("rsa", {
 		modulusLength: 2048,
-		privateKeyEncoding: { type: "pkcs8", format: "pem" },
 	});
 	const originalEnv = process.env.UI_EMAIL_SIGNING_PRIVATE_KEY;
 	process.env.UI_EMAIL_SIGNING_PRIVATE_KEY = Buffer.from(
-		rsaKey as string,
+		rsaKey.export({ type: "pkcs8", format: "pem" }).toString(),
 		"utf8",
 	).toString("base64");
 

@@ -6,13 +6,6 @@ const ISSUER = "jiffycrm-ui";
 const AUDIENCE = "jiffycrm-email";
 const MAX_LIFETIME_SECONDS = 300;
 
-type TokenInfo = {
-	access_token: string;
-	refresh_token: string;
-	expiry: Date;
-	token_type: string;
-};
-
 /**
  * Signs a JWT assertion for the Email service gRPC authorization.
  *

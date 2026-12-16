@@ -28,7 +28,7 @@ import { EntitiesView } from "./entities-view";
 import { OrganizationSettings } from "./organization-settings";
 import { InviteDialog } from "./invite-dialog";
 import { KickDialog } from "./kick-dialog";
-import { CreateEntityDialog } from "./create-entity-dialog";
+import { DeleteEntityDialog } from "./delete-entity-dialog";
 import { RoleOrderSaveBar } from "./role-order-save-bar";
 import { DeleteRoleDialog } from "./delete-role-dialog";
 
@@ -41,7 +41,7 @@ interface Organization {
   updated_at: string;
 }
 
-interface Member {
+export interface Member {
   organization_id: string;
   internal_id: string;
   name: string | null;
@@ -54,7 +54,7 @@ interface Member {
   updated_at: string;
 }
 
-interface Role {
+export interface Role {
   role_id: string;
   organization_id: string;
   name: string;
@@ -227,9 +227,43 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
     (editTargetRole.is_everyone || editRoleName.trim() === editTargetRole.name) &&
     editRolePermissions.length === editTargetRole.permissions.length &&
     editRolePermissions.every((code) => editTargetRole.permissions.includes(code));
-  const [createEntityOpen, setCreateEntityOpen] = useState(false);
-  const [newEntityName, setNewEntityName] = useState("");
-  const [newEntityDisplayName, setNewEntityDisplayName] = useState("");
+  const [canDeleteEntities, setCanDeleteEntities] = useState(false);
+  const [canUpdateEntities, setCanUpdateEntities] = useState(false);
+  const [deleteEntityTarget, setDeleteEntityTarget] = useState<EntityWithFields | null>(null);
+  const [deletingEntity, setDeletingEntity] = useState(false);
+
+  async function handleDeleteEntity() {
+    const target = deleteEntityTarget;
+    if (!target || deletingEntity) {
+      return;
+    }
+    setDeletingEntity(true);
+    try {
+      const response = await fetch(
+        `/api/organizations/${organizationId}/entities/${target.id}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.details || data?.error || "Failed to delete entity");
+      }
+      setEntities((current) => current.filter((entity) => entity.id !== target.id));
+      setDeleteEntityTarget(null);
+      add({
+        title: "Success",
+        description: `Entity "${target.display_name}" deleted`,
+        type: "success",
+      });
+    } catch (err) {
+      add({
+        title: "Error",
+        description: err instanceof Error ? err.message : "Failed to delete entity",
+        type: "error",
+      });
+    } finally {
+      setDeletingEntity(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -267,6 +301,8 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
         if (!cancelled && entitiesRes.ok) {
           const data = await entitiesRes.json();
           setEntities(data.entities || []);
+          setCanDeleteEntities(Boolean(data.canDeleteEntities));
+          setCanUpdateEntities(Boolean(data.canUpdateEntities));
         }
         if (!cancelled && permissionsRes.ok) {
           const data = await permissionsRes.json();
@@ -959,8 +995,6 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
             <RolesTable
               roles={roles}
               displayedRoles={displayedRoles}
-              serverDisplayRoles={serverDisplayRoles}
-              draftRoles={draftRoles}
               canManageRoles={canManageRoles}
               isRoleMovable={isRoleMovable}
               isRoleEditable={isRoleEditable}
@@ -995,7 +1029,13 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
               entities={entities}
               selectedEntity={selectedEntity}
               organizationId={organizationId}
-              onCreateEntity={() => setCreateEntityOpen(true)}
+              onCreateEntity={() => router.push(`/organizations/${organizationId}/entities/new`)}
+              canDeleteEntities={canDeleteEntities}
+              onDeleteEntity={(entity) => setDeleteEntityTarget(entity)}
+              canUpdateEntities={canUpdateEntities}
+              onEditEntity={(entity) =>
+                router.push(`/organizations/${organizationId}/entities/${entity.name}/edit`)
+              }
             />
           )}
 
@@ -1096,15 +1136,16 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
         onSubmit={(e) => void handleCreateRole(e)}
       />
 
-      <CreateEntityDialog
-        open={createEntityOpen}
-        name={newEntityName}
-        displayName={newEntityDisplayName}
-        saving={false}
-        onOpenChange={setCreateEntityOpen}
-        onNameChange={setNewEntityName}
-        onDisplayNameChange={setNewEntityDisplayName}
-        onSubmit={() => {}}
+      <DeleteEntityDialog
+        open={deleteEntityTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteEntityTarget(null);
+          }
+        }}
+        entity={deleteEntityTarget}
+        deleting={deletingEntity}
+        onDelete={() => void handleDeleteEntity()}
       />
 
       <EditMemberRolesDialog
@@ -1134,7 +1175,11 @@ export function OrganizationDetailClient({ organizationId }: { organizationId: s
         open={kickTarget !== null}
         memberName={kickTarget?.name ?? null}
         kicking={kicking}
-        onOpenChange={setKickTarget}
+        onOpenChange={(open) => {
+          if (!open) {
+            setKickTarget(null);
+          }
+        }}
         onKick={() => void handleKick()}
       />
     </div>

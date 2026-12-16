@@ -41,13 +41,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 
-interface Member {
-  internal_id: string;
-  name: string | null;
-  avatar_url: string | null;
-  joined_at: string | null;
-  roles: { role_id: string; name: string }[];
-}
+import type { Member } from "./organization-detail-client";
 
 interface MembersTableProps {
   members: Member[];
@@ -266,13 +260,11 @@ export function MembersTable({
                           <TableCell className="text-right">
                             {canManageMembers && (
                               <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <div
-                                    className="inline-flex items-center justify-center rounded-lg p-1 hover:bg-muted transition-colors"
-                                    aria-label={`Settings for ${member.name || "member"}`}
-                                  >
-                                    <SettingsIcon className="size-4" />
-                                  </div>
+                                <DropdownMenuTrigger
+                                  className="inline-flex items-center justify-center rounded-lg p-1 hover:bg-muted transition-colors"
+                                  aria-label={`Settings for ${member.name || "member"}`}
+                                >
+                                  <SettingsIcon className="size-4" />
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem
@@ -302,8 +294,13 @@ export function MembersTable({
                 <PaginationContent>
                   <PaginationItem>
                     <PaginationPrevious
-                      disabled={currentMemberPage === 1}
-                      onClick={() => setMemberPage(currentMemberPage - 1)}
+                      aria-disabled={currentMemberPage === 1}
+                      className={currentMemberPage === 1 ? "pointer-events-none opacity-50" : undefined}
+                      onClick={() => {
+                        if (currentMemberPage > 1) {
+                          setMemberPage(currentMemberPage - 1);
+                        }
+                      }}
                     />
                   </PaginationItem>
                   {Array.from({ length: totalMemberPages }, (_, i) => i + 1).map((page) => (
@@ -319,8 +316,13 @@ export function MembersTable({
                   ))}
                   <PaginationItem>
                     <PaginationNext
-                      disabled={currentMemberPage === totalMemberPages}
-                      onClick={() => setMemberPage(currentMemberPage + 1)}
+                      aria-disabled={currentMemberPage === totalMemberPages}
+                      className={currentMemberPage === totalMemberPages ? "pointer-events-none opacity-50" : undefined}
+                      onClick={() => {
+                        if (currentMemberPage < totalMemberPages) {
+                          setMemberPage(currentMemberPage + 1);
+                        }
+                      }}
                     />
                   </PaginationItem>
                 </PaginationContent>

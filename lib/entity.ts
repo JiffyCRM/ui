@@ -84,6 +84,17 @@ const FIELD_TYPE_LABELS: Record<string, string> = {
   FIELD_TYPE_URL: "url",
 };
 
+// Reverse mapping: display label -> proto enum name, for sending to the gRPC
+// service. proto-loader with enums: String serializes enum fields as their
+// enum names (e.g. "FIELD_TYPE_TEXT"), not display labels ("text").
+const FIELD_TYPE_PROTO_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries(FIELD_TYPE_LABELS).map(([k, v]) => [v, k]),
+);
+
+// Reserved names live in a server-only-free module so the client-side entity
+// dialogs can share them; re-exported here for the API routes.
+export { FIELD_TYPE_NAMES } from "./field-types";
+
 function timestampToIso(timestamp: RawTimestamp): string {
   if (!timestamp) {
     return "";
@@ -139,11 +150,86 @@ type ListEntitiesMethod = (
   callback: ListCallback<{ entities?: EntityDefinition[] }>,
 ) => grpc.ClientUnaryCall;
 
+type CreateEntityMethod = (
+  request: {
+    organizationId: string;
+    name: string;
+    displayName: string;
+    description: string;
+  },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListCallback<{ entity?: RawEntityDefinition }>,
+) => grpc.ClientUnaryCall;
+
+type UpdateEntityMethod = (
+  request: {
+    organizationId: string;
+    id: string;
+    displayName?: string;
+    description?: string;
+  },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListCallback<{ entity?: RawEntityDefinition }>,
+) => grpc.ClientUnaryCall;
+
+type DeleteEntityMethod = (
+  request: { organizationId: string; id: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListCallback<unknown>,
+) => grpc.ClientUnaryCall;
+
 type ListFieldsMethod = (
   request: { organizationId: string; entityId: string },
   metadata: grpc.Metadata,
   options: grpc.CallOptions,
   callback: ListCallback<{ fields?: FieldDefinition[] }>,
+) => grpc.ClientUnaryCall;
+
+type CreateFieldMethod = (
+  request: {
+    organizationId: string;
+    entityId: string;
+    name: string;
+    displayName: string;
+    description: string;
+    fieldType: string;
+    isRequired: boolean;
+    isUnique: boolean;
+    isSensitive: boolean;
+    enumOptions: string[];
+    referenceEntityId: string;
+    sortOrder: number;
+  },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListCallback<{ field?: RawFieldDefinition }>,
+) => grpc.ClientUnaryCall;
+
+type UpdateFieldMethod = (
+  request: {
+    organizationId: string;
+    id: string;
+    displayName?: string;
+    description?: string;
+    isRequired?: boolean;
+    isUnique?: boolean;
+    isSensitive?: boolean;
+    enumOptions?: string[];
+    sortOrder?: number;
+  },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListCallback<{ field?: RawFieldDefinition }>,
+) => grpc.ClientUnaryCall;
+
+type DeleteFieldMethod = (
+  request: { organizationId: string; id: string },
+  metadata: grpc.Metadata,
+  options: grpc.CallOptions,
+  callback: ListCallback<unknown>,
 ) => grpc.ClientUnaryCall;
 
 type GetOrganizationEntitiesJsonMethod = (
@@ -158,7 +244,13 @@ type GetOrganizationEntitiesJsonMethod = (
 
 interface EntityServiceClient extends grpc.Client {
   listEntities: ListEntitiesMethod;
+  createEntity: CreateEntityMethod;
+  updateEntity: UpdateEntityMethod;
+  deleteEntity: DeleteEntityMethod;
   listFields: ListFieldsMethod;
+  createField: CreateFieldMethod;
+  updateField: UpdateFieldMethod;
+  deleteField: DeleteFieldMethod;
   getOrganizationEntitiesJson: GetOrganizationEntitiesJsonMethod;
 }
 
@@ -293,6 +385,272 @@ export async function listFields(
           return;
         }
         resolve((raw.fields ?? []).map(mapFieldDefinition));
+      },
+    );
+  });
+}
+
+/** Create a new entity definition (requires entity.definition.create). */
+export async function createEntity(
+  userId: string,
+  organizationId: string,
+  input: { name: string; displayName: string; description: string },
+): Promise<EntityDefinition> {
+  const entityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+
+  return new Promise((resolve, reject) => {
+    entityClient.createEntity(
+      {
+        organizationId,
+        name: input.name,
+        displayName: input.displayName,
+        description: input.description,
+      },
+      callerMetadata(userId),
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new EntityError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { entity?: RawEntityDefinition } | undefined;
+        if (!raw?.entity) {
+          reject(new EntityError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapEntityDefinition(raw.entity));
+      },
+    );
+  });
+}
+
+/**
+ * Delete an entity definition. The entity service cascades the entity's
+ * fields and nulls out references to it (requires entity.definition.delete).
+ */
+export async function deleteEntity(
+  userId: string,
+  organizationId: string,
+  entityId: string,
+): Promise<void> {
+  const entityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+
+  return new Promise((resolve, reject) => {
+    entityClient.deleteEntity(
+      { organizationId, id: entityId },
+      callerMetadata(userId),
+      { deadline },
+      (error) => {
+        if (error) {
+          reject(new EntityError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        resolve();
+      },
+    );
+  });
+}
+
+/**
+ * Update an entity definition's display name and/or description (requires
+ * entity.definition.update). The entity name (slug) is immutable. Default
+ * entities reject description changes (the service locks their MCP
+ * description); omit `description` to leave it untouched.
+ */
+export async function updateEntity(
+  userId: string,
+  organizationId: string,
+  entityId: string,
+  input: { displayName?: string; description?: string },
+): Promise<EntityDefinition> {
+  const entityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+
+  const request: {
+    organizationId: string;
+    id: string;
+    displayName?: string;
+    description?: string;
+  } = {
+    organizationId,
+    id: entityId,
+  };
+  if (input.displayName !== undefined) {
+    request.displayName = input.displayName;
+  }
+  if (input.description !== undefined) {
+    request.description = input.description;
+  }
+
+  return new Promise((resolve, reject) => {
+    entityClient.updateEntity(
+      request,
+      callerMetadata(userId),
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new EntityError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { entity?: RawEntityDefinition } | undefined;
+        if (!raw?.entity) {
+          reject(new EntityError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapEntityDefinition(raw.entity));
+      },
+    );
+  });
+}
+
+/** Create a new field definition on an entity (requires entity.field.create). */
+export async function createField(
+  userId: string,
+  organizationId: string,
+  input: {
+    entityId: string;
+    name: string;
+    displayName: string;
+    description: string;
+    fieldType: string;
+    isRequired: boolean;
+    isUnique: boolean;
+    isSensitive: boolean;
+    enumOptions: string[];
+    referenceEntityId: string;
+    sortOrder: number;
+  },
+): Promise<FieldDefinition> {
+  const entityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+
+  return new Promise((resolve, reject) => {
+    entityClient.createField(
+      {
+        organizationId,
+        entityId: input.entityId,
+        name: input.name,
+        displayName: input.displayName,
+        description: input.description,
+        fieldType: FIELD_TYPE_PROTO_NAMES[input.fieldType] ?? input.fieldType,
+        isRequired: input.isRequired,
+        isUnique: input.isUnique,
+        isSensitive: input.isSensitive,
+        enumOptions: input.enumOptions,
+        referenceEntityId: input.referenceEntityId,
+        sortOrder: input.sortOrder,
+      },
+      callerMetadata(userId),
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new EntityError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { field?: RawFieldDefinition } | undefined;
+        if (!raw?.field) {
+          reject(new EntityError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapFieldDefinition(raw.field));
+      },
+    );
+  });
+}
+
+/**
+ * Update a field's editable attributes (requires entity.field.update). The
+ * field name, type, and reference target are immutable; omit keys to leave
+ * them untouched. Default fields reject description changes (the service
+ * locks their MCP description). `enumOptions` always replaces the field's
+ * option list when provided.
+ */
+export async function updateField(
+  userId: string,
+  organizationId: string,
+  fieldId: string,
+  input: {
+    displayName?: string;
+    description?: string;
+    isRequired?: boolean;
+    isUnique?: boolean;
+    isSensitive?: boolean;
+    enumOptions?: string[];
+    sortOrder?: number;
+  },
+): Promise<FieldDefinition> {
+  const entityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+
+  const request: Parameters<UpdateFieldMethod>[0] = {
+    organizationId,
+    id: fieldId,
+  };
+  if (input.displayName !== undefined) {
+    request.displayName = input.displayName;
+  }
+  if (input.description !== undefined) {
+    request.description = input.description;
+  }
+  if (input.isRequired !== undefined) {
+    request.isRequired = input.isRequired;
+  }
+  if (input.isUnique !== undefined) {
+    request.isUnique = input.isUnique;
+  }
+  if (input.isSensitive !== undefined) {
+    request.isSensitive = input.isSensitive;
+  }
+  if (input.enumOptions !== undefined) {
+    request.enumOptions = input.enumOptions;
+  }
+  if (input.sortOrder !== undefined) {
+    request.sortOrder = input.sortOrder;
+  }
+
+  return new Promise((resolve, reject) => {
+    entityClient.updateField(
+      request,
+      callerMetadata(userId),
+      { deadline },
+      (error, response) => {
+        if (error) {
+          reject(new EntityError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        const raw = response as unknown as { field?: RawFieldDefinition } | undefined;
+        if (!raw?.field) {
+          reject(new EntityError(grpc.status.INTERNAL));
+          return;
+        }
+        resolve(mapFieldDefinition(raw.field));
+      },
+    );
+  });
+}
+
+/** Delete a field definition (requires entity.field.delete). */
+export async function deleteField(
+  userId: string,
+  organizationId: string,
+  fieldId: string,
+): Promise<void> {
+  const entityClient = getClient();
+  const deadline = new Date(Date.now() + REQUEST_TIMEOUT_MS);
+
+  return new Promise((resolve, reject) => {
+    entityClient.deleteField(
+      { organizationId, id: fieldId },
+      callerMetadata(userId),
+      { deadline },
+      (error) => {
+        if (error) {
+          reject(new EntityError(error.code ?? grpc.status.UNKNOWN, error.details));
+          return;
+        }
+        resolve();
       },
     );
   });

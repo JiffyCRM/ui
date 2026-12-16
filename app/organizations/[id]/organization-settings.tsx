@@ -28,12 +28,12 @@ export function OrganizationSettings({ organization }: OrganizationSettingsProps
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="org-name">Name</FieldLabel>
-            <Input id="org-name" defaultValue={organization?.name} disabled />
+            <Input id="org-name" defaultValue={organization?.name ?? ""} disabled />
             <FieldDescription>Editing coming soon</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="org-slug">Slug</FieldLabel>
-            <Input id="org-slug" defaultValue={organization?.slug} disabled />
+            <Input id="org-slug" defaultValue={organization?.slug ?? ""} disabled />
             <FieldDescription>Editing coming soon</FieldDescription>
           </Field>
           <Field>
