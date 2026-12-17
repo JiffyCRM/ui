@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import type { Role } from "./organization-detail-client";
+import type { Role } from "@/features/organization/org-types";
 
 interface EditMemberRolesDialogProps {
   open: boolean;

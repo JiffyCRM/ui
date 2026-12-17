@@ -1,6 +1,6 @@
 import { ToastProvider, Toaster } from "@/components/ui/toast";
 
-import { EditEntityClient } from "./edit-entity-client";
+import { EditEntityClient } from "@/features/entities/edit-entity-client";
 
 export const metadata = {
   title: "Edit entity | JiffyCRM",

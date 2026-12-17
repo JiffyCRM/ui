@@ -1,59 +1,41 @@
-import { Suspense } from "react";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { redirect } from "next/navigation";
+
 import { ToastProvider, Toaster } from "@/components/ui/toast";
 
-import { OrganizationDetailClient } from "./organization-detail-client";
+import { OverviewSection } from "@/features/organization/overview-section";
 
 export const metadata = {
   title: "Organization Details | JiffyCRM",
 };
 
-export default async function OrganizationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+// Legacy query-param sections from the single-page org client; keep old
+// bookmarks working by redirecting them to their routes.
+const LEGACY_SECTION_ROUTES: Record<string, string> = {
+  members: "members",
+  roles: "roles",
+  invitations: "invitations",
+  entities: "entities",
+  settings: "settings",
+};
+
+export default async function OrganizationDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id } = await params;
+  const query = await searchParams;
+  const section = typeof query.section === "string" ? query.section : null;
+  if (section && LEGACY_SECTION_ROUTES[section]) {
+    redirect(`/organizations/${id}/${LEGACY_SECTION_ROUTES[section]}`);
+  }
 
   return (
     <ToastProvider>
-      <Suspense fallback={<OrganizationDetailSkeleton />}>
-        <OrganizationDetailClient organizationId={id} />
-      </Suspense>
+      <OverviewSection organizationId={id} />
       <Toaster />
     </ToastProvider>
-  );
-}
-
-function OrganizationDetailSkeleton() {
-  return (
-    <div className="space-y-6">
-      <Skeleton className="h-7 w-60" />
-      <Card>
-        <CardHeader className="space-y-2">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-4 w-full max-w-md" />
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-9 w-28" />
-        </CardContent>
-      </Card>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-32" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-20 w-full" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-32" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-20 w-full" />
-          </CardContent>
-        </Card>
-      </div>
-    </div>
   );
 }

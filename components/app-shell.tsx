@@ -79,15 +79,9 @@ const ORG_SECTIONS: { value: OrgSection; label: string; icon: typeof LayoutDashb
   { value: "invitations", label: "Invitations", icon: Mail },
 ];
 
-function OrgSectionGroup({
-  organizationId,
-  isActivePage,
-}: {
-  organizationId: string;
-  isActivePage: boolean;
-}) {
+function OrgSectionGroup({ organizationId }: { organizationId: string }) {
+  const pathname = usePathname();
   const searchParams = useSearchParams();
-  const raw = searchParams.get("section");
   const entityParam = searchParams.get("entity");
   const [entitiesOpen, setEntitiesOpen] = useState(false);
   const [entitiesState, setEntitiesState] = useState<{
@@ -97,34 +91,53 @@ function OrgSectionGroup({
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    let requestId = 0;
+    const loadEntities = async () => {
+      const currentRequest = ++requestId;
       try {
         const response = await fetch(`/api/organizations/${organizationId}/entities`);
-        if (response.ok && !cancelled) {
+        if (response.ok && !cancelled && currentRequest === requestId) {
           const data = await response.json();
           setEntitiesState({ organizationId, items: data.entities || [] });
         }
       } catch {
         // Tree stays empty; the entities panel surfaces load errors.
       }
-    })();
+    };
+    void loadEntities();
+    const onEntitiesChanged = (event: Event) => {
+      const changedOrganizationId = (
+        event as CustomEvent<{ organizationId?: string }>
+      ).detail?.organizationId;
+      if (!changedOrganizationId || changedOrganizationId === organizationId) {
+        void loadEntities();
+      }
+    };
+    window.addEventListener("jiffycrm:entities-changed", onEntitiesChanged);
     return () => {
       cancelled = true;
+      window.removeEventListener("jiffycrm:entities-changed", onEntitiesChanged);
     };
   }, [organizationId]);
 
   const shellEntities =
     entitiesState?.organizationId === organizationId ? entitiesState.items : [];
   const entitiesLoading = entitiesState?.organizationId !== organizationId;
-  const active: OrgSection | null = isActivePage
-    ? raw === "members" ||
-      raw === "roles" ||
-      raw === "invitations" ||
-      raw === "entities" ||
-      raw === "settings"
-      ? raw
-      : "overview"
-    : null;
+  const orgBase = `/organizations/${organizationId}`;
+  const active: OrgSection | null =
+    pathname === orgBase
+      ? "overview"
+      : pathname.startsWith(`${orgBase}/members`)
+        ? "members"
+        : pathname.startsWith(`${orgBase}/roles`)
+          ? "roles"
+          : pathname.startsWith(`${orgBase}/invitations`)
+            ? "invitations"
+            : pathname.startsWith(`${orgBase}/entities`)
+              ? "entities"
+              : pathname.startsWith(`${orgBase}/settings`)
+                ? "settings"
+                : null;
 
   return (
     <SidebarGroup>
@@ -136,7 +149,11 @@ function OrgSectionGroup({
               <SidebarMenuButton
                 isActive={active === item.value}
                 tooltip={item.label}
-                render={<Link href={`/organizations/${organizationId}?section=${item.value}`} />}
+                render={
+                  <Link
+                    href={item.value === "overview" ? orgBase : `${orgBase}/${item.value}`}
+                  />
+                }
               >
                 <item.icon />
                 <span>{item.label}</span>
@@ -155,7 +172,7 @@ function OrgSectionGroup({
                   isActive={active === "entities"}
                   tooltip="Entities"
                   onClick={() => setEntitiesOpen(true)}
-                  render={<Link href={`/organizations/${organizationId}?section=entities`} />}
+                  render={<Link href={`${orgBase}/entities`} />}
                 >
                   <Database />
                   <span>Entities</span>
@@ -195,7 +212,7 @@ function OrgSectionGroup({
                     shellEntities.map((entity) => (
                       <SidebarMenuSubItem key={entity.id}>
                         <SidebarMenuSubButton
-                          href={`/organizations/${organizationId}?section=entities&entity=${entity.name}`}
+                          href={`${orgBase}/entities?entity=${entity.name}`}
                           isActive={active === "entities" && entityParam === entity.name}
                         >
                           <FileText />
@@ -212,7 +229,7 @@ function OrgSectionGroup({
             <SidebarMenuButton
               isActive={active === "settings"}
               tooltip="Settings"
-              render={<Link href={`/organizations/${organizationId}?section=settings`} />}
+              render={<Link href={`${orgBase}/settings`} />}
             >
               <SettingsIcon />
               <span>Settings</span>
@@ -345,41 +362,40 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {organizationId && (
             <Suspense fallback={null}>
-              <OrgSectionGroup
-                organizationId={organizationId}
-                isActivePage={pathname === `/organizations/${organizationId}`}
-              />
+              <OrgSectionGroup organizationId={organizationId} />
             </Suspense>
           )}
         </SidebarContent>
-        <SidebarFooter>
-          <Separator className="h-[2px]! bg-foreground/60" />
-          <div className="flex items-center justify-between gap-2 px-2 py-1">
-            <span className="truncate text-sm font-medium" title={userName ?? undefined}>
+        <SidebarFooter className="border-t border-border/60 bg-muted/50 p-2">
+          <div className="flex items-center gap-1">
+            <span
+              className="min-w-0 flex-1 truncate px-1 text-sm font-medium"
+              title={userName ?? undefined}
+            >
               {userName ?? "Your account"}
             </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Settings"
+              aria-current={pathname?.startsWith("/settings") ? "page" : undefined}
+              className={
+                pathname?.startsWith("/settings")
+                  ? "bg-accent text-accent-foreground"
+                  : undefined
+              }
+              nativeButton={false}
+              render={<Link href="/settings" />}
+            >
+              <SettingsIcon className="size-4" />
+            </Button>
             <ThemeToggle />
+            <form action={signOutAction}>
+              <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
+                <LogOut className="size-4" />
+              </Button>
+            </form>
           </div>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                isActive={pathname?.startsWith("/settings") ?? false}
-                tooltip="Settings"
-                render={<Link href="/settings" />}
-              >
-                <SettingsIcon />
-                <span>Settings</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <form action={signOutAction} className="w-full">
-                <SidebarMenuButton type="submit" className="w-full">
-                  <LogOut />
-                  <span>Sign out</span>
-                </SidebarMenuButton>
-              </form>
-            </SidebarMenuItem>
-          </SidebarMenu>
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>

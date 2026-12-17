@@ -3,9 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronLeft, Info, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ChevronLeft, Info, Plus } from "lucide-react";
 
-import { InfoHint } from "@/components/info-hint";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,76 +21,16 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { FIELD_TYPES, FIELD_TYPE_NAMES } from "@/lib/field-types";
-
-interface FormField {
-  id: string;
-  name: string;
-  display_name: string;
-  description: string;
-  field_type: string;
-  is_required: boolean;
-  is_unique: boolean;
-  is_sensitive: boolean;
-  is_default: boolean;
-  enum_options: string[];
-}
-
-export interface FormEntity {
-  id: string;
-  name: string;
-  display_name: string;
-  description: string;
-  is_default: boolean;
-  fields: FormField[];
-}
+import { FIELD_TYPE_NAMES } from "@/lib/field-types";
+import { EntityFieldEditor } from "./entity-field-editor";
+import type { FieldRow, FormEntity } from "./entity-types";
+import { parseEnumOptions, rowsFromEntity } from "./entity-form-utils";
 
 interface EntityFormProps {
   organizationId: string;
   /** The entity being edited. Omitted in create mode. */
   entity?: FormEntity | null;
-}
-
-interface FieldRow {
-  key: string;
-  /** Server id; undefined for fields added in this form. */
-  id?: string;
-  name: string;
-  displayName: string;
-  description: string;
-  fieldType: string;
-  enumOptionsText: string;
-  isRequired: boolean;
-  isUnique: boolean;
-  isSensitive: boolean;
-  /** Default fields have their MCP description locked by the service. */
-  isDefault: boolean;
-}
-
-function parseEnumOptions(text: string): string[] {
-  return text
-    .split(",")
-    .map((option) => option.trim())
-    .filter(Boolean);
-}
-
-function rowsFromEntity(entity: FormEntity): FieldRow[] {
-  return entity.fields.map((field) => ({
-    key: crypto.randomUUID(),
-    id: field.id,
-    name: field.name,
-    displayName: field.display_name,
-    description: field.description,
-    fieldType: field.field_type,
-    enumOptionsText: field.enum_options.join(", "),
-    isRequired: field.is_required,
-    isUnique: field.is_unique,
-    isSensitive: field.is_sensitive,
-    isDefault: field.is_default,
-  }));
 }
 
 /**
@@ -102,7 +41,7 @@ function rowsFromEntity(entity: FormEntity): FieldRow[] {
  */
 export function EntityForm({ organizationId, entity }: EntityFormProps) {
   const router = useRouter();
-  const backHref = `/organizations/${organizationId}?section=entities`;
+  const backHref = `/organizations/${organizationId}/entities`;
 
   const [name, setName] = useState(entity?.name ?? "");
   const [displayName, setDisplayName] = useState(entity?.display_name ?? "");
@@ -256,6 +195,13 @@ export function EntityForm({ organizationId, entity }: EntityFormProps) {
         return response.json();
       })
       .then(async (data) => {
+        // The entity was created or updated server-side; refresh the
+        // organization sidebar so its entity list stays in sync.
+        window.dispatchEvent(
+          new CustomEvent("jiffycrm:entities-changed", {
+            detail: { organizationId },
+          }),
+        );
         const fieldErrors: string[] = Array.isArray(data?.fieldErrors) ? data.fieldErrors : [];
 
         if (!target && fieldErrors.length > 0) {
@@ -413,130 +359,13 @@ export function EntityForm({ organizationId, entity }: EntityFormProps) {
 
         <div className="mt-4 space-y-4">
           {fields.map((field) => (
-            <div key={field.key} className="rounded-xl border bg-card p-4">
-              <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
-                <Field>
-                  <FieldLabel className="text-sm">Field name</FieldLabel>
-                  <Input
-                    value={field.name}
-                    onChange={(e) => updateField(field.key, { name: e.target.value })}
-                    placeholder="e.g. invoice_number"
-                    disabled={saving || Boolean(field.id)}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel className="text-sm">Type</FieldLabel>
-                  <Select
-                    value={field.fieldType}
-                    onValueChange={(value) => {
-                      const next = value ?? "";
-                      updateField(field.key, {
-                        fieldType: next,
-                        enumOptionsText: next === "enum" ? field.enumOptionsText : "",
-                      });
-                    }}
-                    disabled={saving || Boolean(field.id)}
-                  >
-                    <SelectTrigger
-                      className="w-full"
-                      aria-label={`Type of ${field.name || field.displayName || "field"}`}
-                    >
-                      <SelectValue placeholder="Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {FIELD_TYPES.map((type) => (
-                        <SelectItem key={type.value} value={type.value}>
-                          {type.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="icon-sm"
-                  onClick={() => removeField(field.key)}
-                  disabled={saving}
-                  aria-label={`Remove field ${field.name || field.displayName || "unnamed"}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel className="text-sm">Display name</FieldLabel>
-                  <Input
-                    value={field.displayName}
-                    onChange={(e) => updateField(field.key, { displayName: e.target.value })}
-                    placeholder="e.g. Invoice Number"
-                    disabled={saving}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel className="text-sm">Description</FieldLabel>
-                  <Input
-                    value={field.description}
-                    onChange={(e) => updateField(field.key, { description: e.target.value })}
-                    placeholder="Optional"
-                    disabled={saving || field.isDefault}
-                  />
-                  {field.isDefault && (
-                    <FieldDescription>Default field descriptions are locked.</FieldDescription>
-                  )}
-                </Field>
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <Field>
-                  <div className="flex items-center gap-1">
-                    <FieldLabel className="text-sm">Required</FieldLabel>
-                    <InfoHint label="Every record needs a value for this field." />
-                  </div>
-                  <Switch
-                    checked={field.isRequired}
-                    onCheckedChange={(checked) => updateField(field.key, { isRequired: checked })}
-                    disabled={saving}
-                    aria-label={`Mark ${field.name || field.displayName || "field"} as required`}
-                  />
-                </Field>
-                <Field>
-                  <div className="flex items-center gap-1">
-                    <FieldLabel className="text-sm">Unique</FieldLabel>
-                    <InfoHint label="No two records can have the same value." />
-                  </div>
-                  <Switch
-                    checked={field.isUnique}
-                    onCheckedChange={(checked) => updateField(field.key, { isUnique: checked })}
-                    disabled={saving}
-                    aria-label={`Mark ${field.name || field.displayName || "field"} as unique`}
-                  />
-                </Field>
-                <Field>
-                  <div className="flex items-center gap-1">
-                    <FieldLabel className="text-sm">Confidential</FieldLabel>
-                    <InfoHint label="Prevents agents from seeing this field's values." />
-                  </div>
-                  <Switch
-                    checked={field.isSensitive}
-                    onCheckedChange={(checked) => updateField(field.key, { isSensitive: checked })}
-                    disabled={saving}
-                    aria-label={`Mark ${field.name || field.displayName || "field"} as confidential`}
-                  />
-                </Field>
-              </div>
-              {field.fieldType === "enum" && (
-                <Field className="mt-3">
-                  <FieldLabel className="text-sm">Options</FieldLabel>
-                  <Input
-                    value={field.enumOptionsText}
-                    onChange={(e) => updateField(field.key, { enumOptionsText: e.target.value })}
-                    placeholder="e.g. high, low, medium"
-                    disabled={saving}
-                  />
-                  <FieldDescription>Comma-separated list of allowed values.</FieldDescription>
-                </Field>
-              )}
-            </div>
+            <EntityFieldEditor
+              key={field.key}
+              field={field}
+              disabled={saving}
+              onUpdate={(updates) => updateField(field.key, updates)}
+              onRemove={() => removeField(field.key)}
+            />
           ))}
         </div>
       </section>

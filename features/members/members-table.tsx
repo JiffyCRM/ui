@@ -41,7 +41,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 
-import type { Member } from "./organization-detail-client";
+import type { Member } from "@/features/organization/org-types";
 
 interface MembersTableProps {
   members: Member[];

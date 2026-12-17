@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 
-interface Invitation {
+export interface Invitation {
   invitation_id: string;
   organization_id: string;
   invited_internal_id: string;

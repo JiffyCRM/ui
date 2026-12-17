@@ -15,22 +15,22 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { EntityForm, type FormEntity } from "../../entity-form";
+import { RecordForm } from "./record-form";
+import type { RecordEntity } from "./record-types";
 
-interface EditEntityClientProps {
+interface NewRecordClientProps {
   organizationId: string;
-  /** Entity slug from the route; names are immutable. */
   entityName: string;
 }
 
 /**
- * Resolves the entity from its slug and hands it to the shared form. The
- * entities list endpoint is the only read path, so the full list is fetched
- * and filtered client-side (same pattern as the organization detail page).
+ * Resolves the entity from its slug and hands it to the full-page record
+ * form. The entities list endpoint is the only read path, so the full list
+ * is fetched and filtered client-side (same pattern as entity edit).
  */
-export function EditEntityClient({ organizationId, entityName }: EditEntityClientProps) {
+export function NewRecordClient({ organizationId, entityName }: NewRecordClientProps) {
   const [state, setState] = useState<"loading" | "ready" | "not-found" | "error">("loading");
-  const [entity, setEntity] = useState<FormEntity | null>(null);
+  const [entity, setEntity] = useState<RecordEntity | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +46,7 @@ export function EditEntityClient({ organizationId, entityName }: EditEntityClien
         const data = await response.json();
         const found =
           (data.entities || []).find(
-            (candidate: FormEntity) => candidate.name === entityName,
+            (candidate: RecordEntity) => candidate.name === entityName,
           ) ?? null;
         if (cancelled) {
           return;
@@ -68,20 +68,19 @@ export function EditEntityClient({ organizationId, entityName }: EditEntityClien
     };
   }, [organizationId, entityName]);
 
-  const backHref = `/organizations/${organizationId}?section=entities`;
+  const backHref = `/organizations/${organizationId}/entities`;
 
   if (state === "loading") {
     return (
       <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-48 w-full rounded-xl" />
-        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     );
   }
 
-  if (state === "not-found" || state === "error") {
+  if (state === "not-found" || state === "error" || !entity) {
     return (
       <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
         <Button
@@ -117,5 +116,5 @@ export function EditEntityClient({ organizationId, entityName }: EditEntityClien
     );
   }
 
-  return <EntityForm organizationId={organizationId} entity={entity} />;
+  return <RecordForm organizationId={organizationId} entity={entity} />;
 }

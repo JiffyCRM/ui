@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/auth/providers.test.ts lib/auth/dev-env-warnings.test.ts lib/permissions.test.ts lib/role-order.test.ts"
+    "test": "tsx --test lib/auth/providers.test.ts lib/auth/dev-env-warnings.test.ts lib/permissions.test.ts lib/role-order.test.ts lib/countries.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -25,6 +25,7 @@
     "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.5.0",
+    "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.69.0",
     "next": "16.4.5",
     "next-auth": "5.0.0-beta.32",

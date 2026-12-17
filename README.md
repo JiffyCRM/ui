@@ -57,6 +57,7 @@ Open http://localhost:3000/login.
 | `MEMBERSHIP_ADDR` | yes | `localhost:50052` locally, `membership:50052` in Compose |
 | `USER_SERVICE_ADDR` | yes | `localhost:50053` locally, `user:50053` in Compose |
 | `ENTITY_ADDR` | yes | `localhost:50054` locally, `entity:50054` in Compose |
+| `RECORD_ADDR` | no | `localhost:50055` locally, `record:50055` in Compose |
 | `ALLOWED_MICROSOFT_TENANT_IDS` | optional | Comma-separated Entra tenant GUID allowlist; strongly recommended in production |
 
 Never commit `.env.local`. It is ignored by git. The canonical dev values live in Infisical.
@@ -95,6 +96,7 @@ The provider subject sent to identity-link is `${tid}:${oid}` so users from diff
 | `npm run lint` | ESLint |
 | `npm test` | Provider identity mapping tests |
 | `./scripts/sync-identity-proto.sh` | Refresh the vendored identity-link proto |
+| `./scripts/sync-record-proto.sh` | Refresh the vendored record-service protos |
 
 ## Session behavior
 

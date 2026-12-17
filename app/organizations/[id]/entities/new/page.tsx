@@ -1,6 +1,6 @@
 import { ToastProvider, Toaster } from "@/components/ui/toast";
 
-import { EntityForm } from "../entity-form";
+import { EntityForm } from "@/features/entities/entity-form";
 
 export const metadata = {
   title: "Create entity | JiffyCRM",

@@ -46,14 +46,19 @@ export async function GET(
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    const [{ entities: entitiesWithFields, json }, canDeleteEntities, canUpdateEntities] =
-      await Promise.all([
-        getOrganizationEntitiesJson(user.id, id),
-        // Best-effort: hide the delete/edit actions when the checks fail; the
-        // entity service still enforces its permissions per operation.
-        checkPermission(user.id, id, "entity.definition.delete").catch(() => false),
-        checkPermission(user.id, id, "entity.definition.update").catch(() => false),
-      ]);
+    const [
+      { entities: entitiesWithFields, json },
+      canDeleteEntities,
+      canUpdateEntities,
+      canCreateRecords,
+    ] = await Promise.all([
+      getOrganizationEntitiesJson(user.id, id),
+      // Best-effort: hide the delete/edit actions when the checks fail; the
+      // entity service still enforces its permissions per operation.
+      checkPermission(user.id, id, "entity.definition.delete").catch(() => false),
+      checkPermission(user.id, id, "entity.definition.update").catch(() => false),
+      checkPermission(user.id, id, "record.create").catch(() => false),
+    ]);
 
     // The backend JSON is the full protojson payload (including created_by
     // internal IDs); strip those before exposing it to the browser.
@@ -80,6 +85,7 @@ export async function GET(
       json: sanitizedJson,
       canDeleteEntities,
       canUpdateEntities,
+      canCreateRecords,
     });
   } catch (error) {
     if (error instanceof EntityError || error instanceof MembershipError) {
