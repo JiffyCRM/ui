@@ -15,8 +15,9 @@ interface UseRoleOrderArgs {
 
 /**
  * Drag-and-drop role reordering state: the unsaved draft order, drag
- * targets, and the save/discard actions. The service expects the reorder
- * list lowest-first while the display is highest-first.
+ * targets, and the save/discard actions. The service assigns positions by
+ * list order (first ID -> position 1, the top), so the reorder list is sent
+ * in display order: top-first (highest rank first).
  */
 export function useRoleOrder({
   organizationId,
@@ -138,8 +139,9 @@ export function useRoleOrder({
     if (!roleOrderDirty || savingRoleOrder) {
       return;
     }
-    // The service expects lowest-first; the display is highest-first.
-    const roleIds = [...movableRolesInOrder].reverse().map((role) => role.role_id);
+    // The service assigns positions by list order (first ID -> position 1,
+    // the top), so send the display order (top-first) unchanged.
+    const roleIds = movableRolesInOrder.map((role) => role.role_id);
     setSavingRoleOrder(true);
     try {
       const response = await fetch(`/api/organizations/${organizationId}/roles/reorder`, {

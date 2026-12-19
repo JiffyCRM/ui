@@ -16,6 +16,7 @@ import {
   Database,
   FileText,
   KeyRound,
+  ScrollText,
 } from "lucide-react";
 import { usePanelRef } from "react-resizable-panels";
 
@@ -70,13 +71,21 @@ function isPublicPath(pathname: string): boolean {
   return pathname === "/" || PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
-type OrgSection = "overview" | "members" | "roles" | "invitations" | "entities" | "settings";
+type OrgSection =
+  | "overview"
+  | "members"
+  | "roles"
+  | "invitations"
+  | "logs"
+  | "entities"
+  | "settings";
 
 const ORG_SECTIONS: { value: OrgSection; label: string; icon: typeof LayoutDashboard }[] = [
   { value: "overview", label: "Overview", icon: LayoutDashboard },
   { value: "members", label: "Members", icon: Users },
   { value: "roles", label: "Roles", icon: KeyRound },
   { value: "invitations", label: "Invitations", icon: Mail },
+  { value: "logs", label: "Logs", icon: ScrollText },
 ];
 
 function OrgSectionGroup({ organizationId }: { organizationId: string }) {
@@ -133,11 +142,13 @@ function OrgSectionGroup({ organizationId }: { organizationId: string }) {
           ? "roles"
           : pathname.startsWith(`${orgBase}/invitations`)
             ? "invitations"
-            : pathname.startsWith(`${orgBase}/entities`)
-              ? "entities"
-              : pathname.startsWith(`${orgBase}/settings`)
-                ? "settings"
-                : null;
+            : pathname.startsWith(`${orgBase}/logs`)
+              ? "logs"
+              : pathname.startsWith(`${orgBase}/entities`)
+                ? "entities"
+                : pathname.startsWith(`${orgBase}/settings`)
+                  ? "settings"
+                  : null;
 
   return (
     <SidebarGroup>

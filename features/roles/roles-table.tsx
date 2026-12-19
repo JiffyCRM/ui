@@ -120,6 +120,9 @@ export function RolesTable({
                 <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
                   <TableRow>
                     <TableHead className="w-56">Name</TableHead>
+                    <TableHead className="w-24" title="Debug: stored hierarchy position (lower = higher rank)">
+                      Position
+                    </TableHead>
                     <TableHead>Permissions</TableHead>
                     {showActionsColumn && (
                       <TableHead className="w-48 text-right">Actions</TableHead>
@@ -149,6 +152,11 @@ export function RolesTable({
                           <span className="font-medium">{role.name}</span>
                           {role.permissions.includes("*") && <Badge>Owner</Badge>}
                         </div>
+                      </TableCell>
+                      <TableCell className="py-3">
+                        <span className="font-mono text-sm" title={`Row ${roleIndex + 1} in the displayed order`}>
+                          {role.position}
+                        </span>
                       </TableCell>
                       <TableCell className="py-3 whitespace-normal">
                         <RolePermissionsCell
