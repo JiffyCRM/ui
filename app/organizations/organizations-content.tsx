@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { Plus, Users, AlertCircle } from "lucide-react";
 
@@ -58,12 +59,19 @@ export function OrganizationsContent() {
   const [newOrgName, setNewOrgName] = useState("");
   const [newOrgSlug, setNewOrgSlug] = useState("");
   const { add } = useToastManager();
+  const router = useRouter();
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
         const response = await fetch("/api/organizations");
+        if (response.status === 401) {
+          if (!cancelled) {
+            router.replace("/login");
+          }
+          return;
+        }
         if (!response.ok) {
           throw new Error("Failed to fetch organizations");
         }
@@ -86,7 +94,7 @@ export function OrganizationsContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
