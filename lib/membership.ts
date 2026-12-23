@@ -485,7 +485,7 @@ function getClient(): MembershipServiceClient {
     return client;
   }
 
-  const address = process.env.MEMBERSHIP_ADDR?.trim() || "localhost:50052";
+  const address = (process.env.MEMBERSHIP_ADDR?.trim() || "127.0.0.1:50052").replace(/^localhost:/, "127.0.0.1:");
   const ServiceConstructor = getServiceConstructor();
   client = new ServiceConstructor(address, grpc.credentials.createInsecure());
   return client;

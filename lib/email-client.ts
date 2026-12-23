@@ -88,7 +88,7 @@ function getClient(): EmailServiceClient {
   }
 
   const ServiceConstructor = getServiceConstructor();
-  const address = process.env.EMAIL_ADDR?.trim() || "localhost:50056";
+  const address = (process.env.EMAIL_ADDR?.trim() || "127.0.0.1:50056").replace(/^localhost:/, "127.0.0.1:");
   client = new ServiceConstructor(
     address,
     grpc.credentials.createInsecure(),

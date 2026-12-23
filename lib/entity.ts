@@ -319,7 +319,7 @@ function getClient(): EntityServiceClient {
     return client;
   }
 
-  const address = process.env.ENTITY_ADDR?.trim() || "localhost:50054";
+  const address = (process.env.ENTITY_ADDR?.trim() || "127.0.0.1:50054").replace(/^localhost:/, "127.0.0.1:");
   const ServiceConstructor = getServiceConstructor();
   client = new ServiceConstructor(address, grpc.credentials.createInsecure());
   return client;

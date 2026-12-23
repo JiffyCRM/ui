@@ -235,7 +235,7 @@ function getClient(): RecordServiceClient {
     return client;
   }
 
-  const address = process.env.RECORD_ADDR?.trim() || "localhost:50055";
+  const address = (process.env.RECORD_ADDR?.trim() || "127.0.0.1:50055").replace(/^localhost:/, "127.0.0.1:");
   const ServiceConstructor = getServiceConstructor();
   client = new ServiceConstructor(address, grpc.credentials.createInsecure());
   return client;
