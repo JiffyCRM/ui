@@ -11,7 +11,6 @@ import {
   Settings as SettingsIcon,
   LogOut,
   Bot,
-  Send,
   ChevronRight,
   Database,
   FileText,
@@ -25,14 +24,7 @@ import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { AgentChatClient } from "@/app/agent/agent-chat-client";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -450,32 +442,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <div className="flex items-center gap-2 border-b px-4 py-3">
                   <Bot className="size-5" />
                   <span className="font-semibold">AI Agent</span>
-                  <Badge variant="secondary">Coming soon</Badge>
+                  <Badge variant="secondary">Read-only</Badge>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Bot />
-                      </EmptyMedia>
-                      <EmptyTitle>AI agent chat coming soon</EmptyTitle>
-                      <EmptyDescription>
-                        This space is reserved for the organization AI agent.
-                        It will be able to help with this organization&apos;s
-                        data once the agent service is connected.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                </div>
-                <div className="border-t p-3">
-                  <div className="flex gap-2">
-                    <Input disabled placeholder="Ask the AI agent…" aria-label="Ask the AI agent (coming soon)" />
-                    <Button disabled size="icon" aria-label="Send message (coming soon)">
-                      <Send className="size-4" />
-                    </Button>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">Chat is not available yet.</p>
-                </div>
+                <AgentChatClient organizationId={organizationId} compact />
               </div>
             </ResizablePanel>
           </ResizablePanelGroup>
