@@ -55,8 +55,9 @@ export function AgentChatClient({
   const [isLoading, setIsLoading] = useState(false);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
   const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
-  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
-  const [selectionProp, setSelectionProp] = useState(organizationId ?? "");
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState(
+    organizationId ?? "",
+  );
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -67,10 +68,7 @@ export function AgentChatClient({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const activeOrganizationId =
-    (organizationId ?? "") === selectionProp
-      ? selectedOrganizationId || organizationId || ""
-      : organizationId || "";
+  const activeOrganizationId = organizationId ?? selectedOrganizationId;
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +131,7 @@ export function AgentChatClient({
   };
 
   useEffect(() => {
+    if (organizationId || compact) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -144,9 +143,7 @@ export function AgentChatClient({
         if (cancelled) return;
         const items = data.organizations ?? [];
         setOrganizations(items);
-        setSelectedOrganizationId(
-          (current) => current || organizationId || items[0]?.organization_id || "",
-        );
+        setSelectedOrganizationId((current) => current || items[0]?.organization_id || "");
       } catch {
         // The chat surfaces a missing organization when the user submits.
       }
@@ -154,7 +151,7 @@ export function AgentChatClient({
     return () => {
       cancelled = true;
     };
-  }, [organizationId]);
+  }, [compact, organizationId]);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -315,28 +312,21 @@ export function AgentChatClient({
     }
   };
 
-  const organizationSelect = (
+  const organizationSelect = !organizationId ? (
     <select
-      value={activeOrganizationId}
-      onChange={(event) => {
-        setSelectionProp(organizationId ?? "");
-        setSelectedOrganizationId(event.target.value);
-      }}
-      className="h-8 max-w-[180px] min-w-0 rounded-md border border-input bg-background px-2 text-xs"
+      value={selectedOrganizationId}
+      onChange={(event) => setSelectedOrganizationId(event.target.value)}
+      className="h-8 max-w-[180px] rounded-md border border-input bg-background px-2 text-xs"
       aria-label="Agent organization"
     >
       <option value="">Select organization</option>
-      {activeOrganizationId &&
-        !organizations.some((org) => org.organization_id === activeOrganizationId) && (
-          <option value={activeOrganizationId}>Current organization</option>
-        )}
       {organizations.map((org) => (
         <option key={org.organization_id} value={org.organization_id}>
           {org.name || org.slug}
         </option>
       ))}
     </select>
-  );
+  ) : null;
 
   const keyButton = (
     <Button
@@ -521,7 +511,8 @@ export function AgentChatClient({
               <div className="mt-4 flex flex-wrap gap-2 justify-center text-xs text-muted-foreground">
                 <span className="px-2 py-1 bg-muted rounded">{"\"Show me all accounts\""}</span>
                 <span className="px-2 py-1 bg-muted rounded">{"\"List Deal fields\""}</span>
-                <span className="px-2 py-1 bg-muted rounded">{"\"How many members in this org?\""}</span>
+                <span className="px-2 py-1 bg-muted rounded">{"\"Show my organizations\""}</span>
+                <span className="px-2 py-1 bg-muted rounded">{"\"How many members in my org?\""}</span>
               </div>
             </div>
           )}
