@@ -8,6 +8,8 @@ import {
   getEffectivePermissions,
   MembershipError,
 } from "@/lib/membership";
+import { resolveOrchestraAddr } from "@/lib/orchestra-addr";
+import { getOrganizationPermissionsViaOrchestra, OrchestraError } from "@/lib/orchestra";
 
 /**
  * The full permission catalogue (code + description) for the create-role
@@ -25,6 +27,22 @@ export async function GET(
     }
 
     const { id } = await params;
+
+    // Strangler branch: screen-level Orchestra RPC when ORCHESTRA_ADDR
+    // is set; direct path below remains the default.
+    const orchestraAddr = resolveOrchestraAddr();
+    if (orchestraAddr) {
+      try {
+        const data = await getOrganizationPermissionsViaOrchestra(orchestraAddr, user.id, id);
+        return NextResponse.json(data);
+      } catch (error) {
+        if (error instanceof OrchestraError) {
+          throw new MembershipError(error.grpcCode);
+        }
+        throw error;
+      }
+    }
+
     const response = await listMyOrganizations(user.id);
     const organization = response.organizations.find((org) => org.organization_id === id);
 

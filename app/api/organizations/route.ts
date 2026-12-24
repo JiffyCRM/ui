@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listMyOrganizations, createOrganization, MembershipError } from "@/lib/membership";
+import { resolveOrchestraAddr } from "@/lib/orchestra-addr";
+import { createOrganizationWithDefaultsViaOrchestra, OrchestraError } from "@/lib/orchestra";
 
 export async function GET() {
   try {
@@ -53,6 +55,25 @@ export async function POST(request: NextRequest) {
     }
 
     // Display name is optional: it defaults to the slug.
+    // Strangler branch: create + seed defaults through Orchestra when
+    // ORCHESTRA_ADDR is set (seeded orgs gain platform default entities);
+    // direct create below remains the default.
+    const orchestraAddr = resolveOrchestraAddr();
+    if (orchestraAddr) {
+      try {
+        const org = await createOrganizationWithDefaultsViaOrchestra(orchestraAddr, user.id, {
+          name: nameInput || slug,
+          slug,
+        });
+        return NextResponse.json(org);
+      } catch (error) {
+        if (error instanceof OrchestraError) {
+          throw new MembershipError(error.grpcCode);
+        }
+        throw error;
+      }
+    }
+
     const org = await createOrganization(user.id, { name: nameInput || slug, slug });
     return NextResponse.json(org);
   } catch (error) {

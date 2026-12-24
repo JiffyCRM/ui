@@ -3,6 +3,8 @@ import * as grpc from "@grpc/grpc-js";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { listMyOrganizations, listMembers, checkPermission, MembershipError } from "@/lib/membership";
+import { resolveOrchestraAddr } from "@/lib/orchestra-addr";
+import { getOrganizationMembersViaOrchestra, OrchestraError } from "@/lib/orchestra";
 import { getUserProfile } from "@/lib/user";
 
 export async function GET(
@@ -16,6 +18,23 @@ export async function GET(
     }
 
     const { id } = await params;
+
+    // Strangler branch: screen-level Orchestra RPC (gate + fan-out +
+    // batched profiles inside Orchestra) when ORCHESTRA_ADDR is set;
+    // the direct path below stays the default until migration ends.
+    const orchestraAddr = resolveOrchestraAddr();
+    if (orchestraAddr) {
+      try {
+        const data = await getOrganizationMembersViaOrchestra(orchestraAddr, user.id, id);
+        return NextResponse.json(data);
+      } catch (error) {
+        if (error instanceof OrchestraError) {
+          throw new MembershipError(error.grpcCode);
+        }
+        throw error;
+      }
+    }
+
     const response = await listMyOrganizations(user.id);
     const organization = response.organizations.find((org) => org.organization_id === id);
 

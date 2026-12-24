@@ -10,6 +10,8 @@ import {
   getOrganizationEntitiesJson,
 } from "@/lib/entity";
 import { listMyOrganizations, checkPermission, MembershipError } from "@/lib/membership";
+import { resolveOrchestraAddr } from "@/lib/orchestra-addr";
+import { getOrganizationEntitiesViaOrchestra, OrchestraError } from "@/lib/orchestra";
 
 function membershipErrorStatus(error: MembershipError): number {
   switch (error.grpcCode) {
@@ -39,26 +41,59 @@ export async function GET(
     }
 
     const { id } = await params;
-    const response = await listMyOrganizations(user.id);
-    const organization = response.organizations.find((org) => org.organization_id === id);
 
-    if (!organization) {
-      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    // Screen data comes from Orchestra when ORCHESTRA_ADDR is set
+    // (gate + schema + one batched capability check inside Orchestra),
+    // otherwise from the direct fan-out below. The createdBy
+    // sanitization after this block applies to both paths.
+    let entitiesWithFields: Awaited<ReturnType<typeof getOrganizationEntitiesJson>>["entities"];
+    let json: string;
+    let canDeleteEntities: boolean;
+    let canUpdateEntities: boolean;
+    let canCreateRecords: boolean;
+
+    const orchestraAddr = resolveOrchestraAddr();
+    if (orchestraAddr) {
+      try {
+        const data = await getOrganizationEntitiesViaOrchestra(orchestraAddr, user.id, id);
+        entitiesWithFields = data.entities;
+        json = data.json;
+        canDeleteEntities = data.canDeleteEntities;
+        canUpdateEntities = data.canUpdateEntities;
+        canCreateRecords = data.canCreateRecords;
+      } catch (error) {
+        if (error instanceof OrchestraError) {
+          throw new MembershipError(error.grpcCode);
+        }
+        throw error;
+      }
+    } else {
+      const response = await listMyOrganizations(user.id);
+      const organization = response.organizations.find((org) => org.organization_id === id);
+
+      if (!organization) {
+        return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+      }
+
+      const [
+        fetched,
+        fetchedCanDeleteEntities,
+        fetchedCanUpdateEntities,
+        fetchedCanCreateRecords,
+      ] = await Promise.all([
+        getOrganizationEntitiesJson(user.id, id),
+        // Best-effort: hide the delete/edit actions when the checks fail; the
+        // entity service still enforces its permissions per operation.
+        checkPermission(user.id, id, "entity.definition.delete").catch(() => false),
+        checkPermission(user.id, id, "entity.definition.update").catch(() => false),
+        checkPermission(user.id, id, "record.create").catch(() => false),
+      ]);
+      entitiesWithFields = fetched.entities;
+      json = fetched.json;
+      canDeleteEntities = fetchedCanDeleteEntities;
+      canUpdateEntities = fetchedCanUpdateEntities;
+      canCreateRecords = fetchedCanCreateRecords;
     }
-
-    const [
-      { entities: entitiesWithFields, json },
-      canDeleteEntities,
-      canUpdateEntities,
-      canCreateRecords,
-    ] = await Promise.all([
-      getOrganizationEntitiesJson(user.id, id),
-      // Best-effort: hide the delete/edit actions when the checks fail; the
-      // entity service still enforces its permissions per operation.
-      checkPermission(user.id, id, "entity.definition.delete").catch(() => false),
-      checkPermission(user.id, id, "entity.definition.update").catch(() => false),
-      checkPermission(user.id, id, "record.create").catch(() => false),
-    ]);
 
     // The backend JSON is the full protojson payload (including created_by
     // internal IDs); strip those before exposing it to the browser.

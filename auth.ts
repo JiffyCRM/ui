@@ -106,6 +106,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           provider: identity.provider,
           providerSubject: identity.providerSubject,
           email: identity.email,
+          // Used only on the Orchestra path: creates the profile from
+          // the OAuth identity when absent (never overwrites). The
+          // direct identity-link path ignores these fields.
+          name: user.name ?? "",
+          avatarUrl: user.image ?? "",
         });
 
         user.internalUserId = internalUser.id;
