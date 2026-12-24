@@ -13,6 +13,20 @@ const LLM_MODEL_STORAGE = "jiffycrm.llm.model";
 const LLM_BASE_URL_STORAGE = "jiffycrm.llm.baseUrl";
 const READ_ONLY_FALLBACK_ANSWER =
   "I can't answer this, but I can answer any question about read-only data.";
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const THINKING_PATTERN = /<(think|thinking|analysis|antThinking)[\s\S]*?<\/\1\s*>/gi;
+
+/** Strip reasoning blocks and opaque IDs before displaying assistant text. */
+function sanitizeDisplay(text: string): string {
+  return text
+    .replace(THINKING_PATTERN, "")
+    .replace(/<(think|thinking|analysis|antThinking)\b[^>]*>/gi, "")
+    .replace(UUID_PATTERN, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\[\s*\]/g, "")
+    .replace(/ +([,.;:!?])/g, "$1")
+    .trim();
+}
 
 interface Message {
   id: string;
@@ -227,7 +241,7 @@ export function AgentChatClient({
 
       const reader = chatResponse.body?.getReader();
       const decoder = new TextDecoder();
-      let assistantContent = "";
+      let rawContent = "";
       const newAssistantMessageId = crypto.randomUUID();
       assistantMessageId = newAssistantMessageId;
 
@@ -260,14 +274,7 @@ export function AgentChatClient({
                 return;
               }
               if (data.content) {
-                assistantContent += data.content;
-                setMessages((prev) =>
-                  prev.map((msg) =>
-                    msg.id === assistantMessageId
-                      ? { ...msg, content: assistantContent }
-                      : msg,
-                  ),
-                );
+                rawContent += data.content;
               }
             } catch {
               // Ignore parse errors
@@ -275,6 +282,16 @@ export function AgentChatClient({
           }
         }
       }
+
+      // Render only the finalized, sanitized answer — never partial or reasoning text.
+      const finalContent = sanitizeDisplay(rawContent);
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === assistantMessageId
+            ? { ...msg, content: finalContent || READ_ONLY_FALLBACK_ANSWER }
+            : msg,
+        ),
+      );
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
         return;

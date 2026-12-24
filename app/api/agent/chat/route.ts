@@ -85,10 +85,26 @@ function agentErrorMessage(error: unknown): string {
 
 
 
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const THINKING_PATTERN = /<(think|thinking|analysis|antThinking)[\s\S]*?<\/\1\s*>/gi;
+
+/** Remove reasoning blocks and opaque IDs before any answer reaches the UI. */
+function sanitizeAnswer(text: string): string {
+  return text
+    .replace(THINKING_PATTERN, "")
+    .replace(/<(think|thinking|analysis|antThinking)\b[^>]*>/gi, "")
+    .replace(UUID_PATTERN, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\[\s*\]/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([,.;:!?])/g, "$1")
+    .replace(/ *\n *\n *(?=\n|$)/g, "")
+    .trim();
+}
+
 function readOnlyTools(): ToolDef[] {
-  const orgId = { type: "string", description: "Organization UUID." };
+  const orgId = { type: "string", description: "Organization UUID (internal only; never show in answers)." };
   return [
-    tool("list_my_organizations", "List organizations the authenticated user belongs to. Use when the user asks about their organizations/workspaces.", { type: "object", properties: {}, additionalProperties: false }),
     tool("list_members", "Count or list members of an organization (requires org.members.read permission). Returns total count and counts by status. Use when the user asks how many members/users are in an organization.", { type: "object", properties: { organization_id: orgId }, required: ["organization_id"], additionalProperties: false }),
     tool("list_entities", "List CRM entity definitions (objects like contacts/deals).", { type: "object", properties: { organization_id: orgId }, required: ["organization_id"], additionalProperties: false }),
     tool("get_entity", "Get one entity definition by ID.", { type: "object", properties: { organization_id: orgId, id: { type: "string", description: "Entity UUID." } }, required: ["organization_id", "id"], additionalProperties: false }),
@@ -160,7 +176,7 @@ async function callLLM(request: NextRequest, messages: LLMMessage[], tools: Tool
     res = await fetch(`${baseURL}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, messages, tools, tool_choice: "auto", temperature: 0.2, max_tokens: 900 }),
+      body: JSON.stringify({ model, messages, tools, tool_choice: "auto", stream: false, temperature: 0.2, max_tokens: 900 }),
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     });
   } catch (error) {
@@ -177,21 +193,24 @@ async function callLLM(request: NextRequest, messages: LLMMessage[], tools: Tool
     choices?: Array<{ message?: { content?: string | null; tool_calls?: ToolCall[] } }>;
   };
   const message = json.choices?.[0]?.message;
+  // Ignore reasoning_content / reasoning fields: thinking is never surfaced.
   return { content: message?.content ?? null, tool_calls: message?.tool_calls };
 }
 
 function systemPrompt(organizationId: string): string {
   return [
     "You are the JiffyCRM agent assistant.",
-    "Only answer questions about the user's JiffyCRM data that can be answered with the provided read-only tools (organizations, members, entities, fields, records, filterable/sortable fields).",
+    "Only answer questions about the user's JiffyCRM data that can be answered with the provided read-only tools (members, entities, fields, records, filterable/sortable fields).",
     "If the user greets you or makes small talk (e.g. hi, hello, thanks), respond briefly and politely and invite them to ask a CRM data question.",
     "If the question is not about JiffyCRM data, refuse. This includes math, general knowledge, trivia, world facts, coding help, opinions, or anything outside the CRM data.",
     "For refusals, reply exactly with: \"I can only help with read-only questions about your JiffyCRM data (organizations, members, entities, fields, and records).\"",
     "Never answer general-knowledge or math questions, even if you know the answer.",
     "Use the provided tools to fetch real data; never invent records, fields, IDs, or permissions.",
+    "Never include UUIDs, opaque IDs, internal IDs, organization IDs, record IDs, entity IDs, field IDs, member IDs, or any ID values in your answers. Refer to items only by their names or labels.",
+    "Never output chain-of-thought, reasoning, or <think>/<thinking>/<analysis> blocks. Return only the final answer.",
     "Do not perform or suggest write actions (no create/update/delete/send).",
     "Sensitive field values are stripped by the agent service; if data is missing because it is sensitive or unauthorized, say so plainly.",
-    `Default organization_id for this conversation: ${organizationId}. Use it unless the user clearly asks about a different organization.`,
+    `Internal default organization_id for tool calls: ${organizationId}. Use it internally, never show it to the user.`,
     "Be concise and factual. Format lists/tables clearly in Markdown.",
   ].join(" ");
 }
@@ -213,8 +232,6 @@ async function runTool(
 ): Promise<unknown> {
   const org = typeof args.organization_id === "string" && args.organization_id ? args.organization_id : organizationId;
   switch (name) {
-    case "list_my_organizations":
-      return { organizations: await listMyOrganizations(userId) };
     case "list_members": {
       const members = await listMembers(userId, org);
       const byStatus: Record<string, number> = {};
@@ -276,10 +293,10 @@ async function answerQuery(
     const result = await callLLM(request, llmMessages, tools);
     const toolCalls = result.tool_calls ?? [];
     if (toolCalls.length === 0) {
-      return (result.content ?? "").trim() || "I couldn't produce an answer from the available CRM data.";
+      return sanitizeAnswer(result.content ?? "") || "I couldn't produce an answer from the available CRM data.";
     }
 
-    llmMessages.push({ role: "assistant", content: result.content ?? null, tool_calls: toolCalls });
+    llmMessages.push({ role: "assistant", content: sanitizeAnswer(result.content ?? "") || null, tool_calls: toolCalls });
     for (const call of toolCalls) {
       const name = call.function?.name ?? "";
       const args = parseArgs(call.function?.arguments ?? "{}");
