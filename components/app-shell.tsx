@@ -444,7 +444,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span className="font-semibold">AI Agent</span>
                   <Badge variant="secondary">Read-only</Badge>
                 </div>
-                <AgentChatClient organizationId={organizationId} compact />
+                <AgentChatClient key={organizationId} organizationId={organizationId} compact />
               </div>
             </ResizablePanel>
           </ResizablePanelGroup>
